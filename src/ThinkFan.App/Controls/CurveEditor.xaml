@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Grid x:Name="Host"
+          AutomationProperties.AutomationId="CurveEditorCanvas"
           Background="Transparent"
           MinHeight="240"
           Tapped="OnCanvasTapped" />

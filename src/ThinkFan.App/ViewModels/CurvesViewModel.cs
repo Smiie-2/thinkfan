@@ -23,7 +23,7 @@ public sealed partial class CurvesViewModel : ObservableObject
 
     public ObservableCollection<FanProfile> Profiles { get; } = [];
 
-    public double FailsafeTempC => 90;
+    public double FailsafeTempC => FanSafety.ThresholdC;
 
     [ObservableProperty]
     public partial FanProfile? SelectedProfile { get; set; }

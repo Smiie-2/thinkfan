@@ -135,8 +135,8 @@ public sealed partial class DashboardPage : Page
 
     private void UpdateCpuBar(double tempC)
     {
-        // Bar spans 30..100 °C across the track width.
-        var fraction = Math.Clamp((tempC - 30) / 70.0, 0.02, 1.0);
+        // Bar spans 30..110 °C across the track width.
+        var fraction = Math.Clamp((tempC - 30) / 80.0, 0.02, 1.0);
         var track = CpuBarTrack.ActualWidth;
         if (track > 0)
         {
@@ -152,8 +152,8 @@ public sealed partial class DashboardPage : Page
         CpuTempBar.Background = (Brush)Application.Current.Resources[
             tempC switch
             {
-                >= 85 => "TfHotBrush",
-                >= 70 => "TfWarmBrush",
+                >= 95 => "TfHotBrush",
+                >= 80 => "TfWarmBrush",
                 _ => "TfCoolBrush",
             }];
     }
@@ -215,7 +215,7 @@ public sealed partial class DashboardPage : Page
 
         await _vm.Backend.SetFailsafeArmedAsync(FailsafeToggle.IsOn);
         StatusText.Text = FailsafeToggle.IsOn
-            ? "Failsafe armed — the fan will be forced to maximum at 90 °C."
+            ? $"Failsafe armed — {FanSafety.FullDescription}"
             : "Failsafe disarmed — ThinkFan will not override the curve.";
     }
 

@@ -90,7 +90,13 @@ public sealed partial class DashboardViewModel : ObservableObject
     public partial ControlOwner Owner { get; set; } = ControlOwner.ThinkFan;
 
     [ObservableProperty]
-    public partial double FailsafeThresholdC { get; set; } = 90;
+    public partial double FailsafeThresholdC { get; set; } = FanSafety.ThresholdC;
+
+    /// <summary>Threshold text for the failsafe card, e.g. "Max at 105 °C".</summary>
+    public string FailsafeShortLabel => FanSafety.Description;
+
+    /// <summary>Threshold chip in Settings, e.g. "105 °C".</summary>
+    public string FailsafeThresholdLabel => FanSafety.ThresholdLabel;
 
     /// <summary>Manual slider position (0-7).</summary>
     [ObservableProperty]

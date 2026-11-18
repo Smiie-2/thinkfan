@@ -40,7 +40,7 @@ public sealed class CurvePoint
 public sealed class FanCurve
 {
     public const double MinTempC = 30;
-    public const double MaxTempC = 100;
+    public const double MaxTempC = 110;
 
     private readonly List<CurvePoint> _points = [];
 

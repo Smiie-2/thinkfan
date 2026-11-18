@@ -69,14 +69,16 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="1">
                             <TextBlock Text="Failsafe threshold" FontSize="12.5" />
-                            <TextBlock Text="Fan is forced to level 7 at or above this temperature."
-                                       FontSize="11"
+                            <TextBlock x:Name="FailsafeCaptionText"
+                                       Text="Fan forced to maximum at 105 °C, released below 95 °C."
+                                       FontSize="11" TextWrapping="Wrap" MaxWidth="520"
                                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
                         </StackPanel>
                         <Border Grid.Column="1" VerticalAlignment="Center"
                                 Background="{ThemeResource TfCardBackgroundBrush}"
                                 CornerRadius="4" Padding="10,4,10,5">
-                            <TextBlock Text="90 °C" FontSize="12" FontFamily="Consolas"
+                            <TextBlock x:Name="FailsafeThresholdText" Text="105 °C"
+                                       FontSize="12" FontFamily="Consolas"
                                        Foreground="{ThemeResource TfHotBrush}" />
                         </Border>
                     </Grid>
@@ -128,7 +130,8 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Text="ThinkFan 0.2.0 · phase 2 (UI against simulator) · single fan"
+            <TextBlock x:Name="VersionText"
+                       Text="ThinkFan 0.2.0 · phase 2 (UI against simulator) · single fan"
                        FontSize="11"
                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
         </StackPanel>

@@ -235,7 +235,7 @@
                         <Grid>
                             <StackPanel Spacing="-1">
                                 <TextBlock Text="Failsafe" Style="{StaticResource TfLabel}" FontSize="11.5" />
-                                <TextBlock Text="Max at 90 °C"
+                                <TextBlock Text="{x:Bind ViewModel.FailsafeShortLabel, Mode=OneWay}"
                                            FontSize="10"
                                            Foreground="{ThemeResource TfTextTertiaryBrush}" />
                             </StackPanel>

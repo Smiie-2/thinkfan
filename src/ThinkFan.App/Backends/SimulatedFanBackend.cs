@@ -7,14 +7,15 @@ namespace ThinkFan.App.Backends;
 /// <para>
 /// It simulates load bursts, heats a CPU mass, cools it in proportion to fan RPM, and honours the
 /// same control semantics the real backend will expose (BIOS ownership, Smart curve, Manual level,
-/// 90 °C failsafe). Everything the UI shows is produced here, so the whole app is demoable and
+/// 105 °C failsafe). Everything the UI shows is produced here, so the whole app is demoable and
 /// testable on a non-ThinkPad machine.
 /// </para>
 /// </summary>
 public sealed class SimulatedFanBackend : IFanBackend
 {
     private const double AmbientC = 28.0;
-    private const double FailsafeThresholdC = 90.0;
+    private const double FailsafeThresholdC = FanSafety.ThresholdC;
+    private const double FailsafeReleaseC = FanSafety.ReleaseC;
 
     private readonly List<FanProfile> _profiles = [.. FanProfile.CreateDefaults()];
     private readonly Random _random = new(20261118);
@@ -141,8 +142,8 @@ public sealed class SimulatedFanBackend : IFanBackend
             }
             else if (_owner == ControlOwner.Failsafe)
             {
-                // Hysteresis: only release the failsafe once we are well clear.
-                if (_cpuTempC > FailsafeThresholdC - 6)
+                // Hysteresis: only release the failsafe once we are back below the release point.
+                if (_cpuTempC > FailsafeReleaseC)
                 {
                     desiredLevel = FanLevels.Max;
                 }
@@ -175,15 +176,17 @@ public sealed class SimulatedFanBackend : IFanBackend
             _fanRpm = Math.Max(0, (int)Math.Round(_rpmDisplay + (_random.NextDouble() - 0.5) * 24));
 
             // --- thermal model ---
-            // Heat in: load drives CPU above ambient.
-            var heatIn = (AmbientC + _load * 62.0 - _cpuTempC) * 0.10;
+            // Heat in: load drives CPU above ambient. The gain is tuned so a sustained full-load
+            // burst with the fan still at level 0 can exceed the 105 °C failsafe, while level 7
+            // holds around 84 °C.
+            var heatIn = (AmbientC + _load * 88.0 - _cpuTempC) * 0.10;
 
             // Heat out: convection scaled by airflow, plus a fixed baseline path.
             var airflow = 0.06 + (_fanRpm / 5000.0) * 0.42;
             var heatOut = (_cpuTempC - AmbientC) * airflow * 0.12;
 
             _cpuTempC += heatIn - heatOut + (_random.NextDouble() - 0.5) * 0.12;
-            _cpuTempC = Math.Clamp(_cpuTempC, AmbientC, 101);
+            _cpuTempC = Math.Clamp(_cpuTempC, AmbientC, 112);
 
             // Board and SSD follow the CPU with more inertia.
             var boardTarget = AmbientC + 8 + (_cpuTempC - AmbientC) * 0.28;
@@ -345,13 +348,13 @@ public sealed class SimulatedFanBackend : IFanBackend
         return Task.CompletedTask;
     }
 
-    /// <summary>Test/demo hook: force a thermal excursion to show the failsafe.</summary>
+    /// <summary>Test/demo hook: force a thermal excursion that trips the failsafe.</summary>
     public void ForceThermalSpike()
     {
         lock (_gate)
         {
             _loadTarget = 1.0;
-            _cpuTempC = Math.Max(_cpuTempC, FailsafeThresholdC - 2);
+            _cpuTempC = Math.Max(_cpuTempC, FailsafeThresholdC + 2);
         }
     }
 

@@ -95,7 +95,8 @@
                         </StackPanel>
                     </Grid>
 
-                    <controls:CurveEditor x:Name="Editor" Grid.Row="1" MinHeight="300" />
+                    <controls:CurveEditor x:Name="Editor" Grid.Row="1" MinHeight="300"
+                                          AutomationProperties.AutomationId="CurveEditor" />
 
                     <TextBlock x:Name="HintText" Grid.Row="2" FontSize="11.5"
                                TextWrapping="Wrap"

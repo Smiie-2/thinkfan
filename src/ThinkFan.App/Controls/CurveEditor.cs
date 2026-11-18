@@ -12,7 +12,7 @@ using Path = Microsoft.UI.Xaml.Shapes.Path;
 namespace ThinkFan.App.Controls;
 
 /// <summary>
-/// Draggable fan-curve editor. X axis = temperature (°C, 30-100), Y axis = fan level (0-7).
+/// Draggable fan-curve editor. X axis = temperature (°C, 30-110), Y axis = fan level (0-7).
 /// Points snap to whole levels; dragging is clamped so the curve stays well-formed.
 /// Left-click empty space adds a point, right-click a point removes it.
 /// </summary>
@@ -47,8 +47,8 @@ public sealed partial class CurveEditor : UserControl
     /// <summary>Live CPU temperature (°C) for the "now" marker.</summary>
     public double CurrentTempC { get; set; } = 46;
 
-    /// <summary>The 90 °C failsafe line temperature.</summary>
-    public double FailsafeTempC { get; set; } = 90;
+    /// <summary>The failsafe line temperature (see <see cref="Models.FanSafety"/>).</summary>
+    public double FailsafeTempC { get; set; } = Models.FanSafety.ThresholdC;
 
     public IReadOnlyList<CurvePoint> Points => _points;
 
@@ -93,7 +93,7 @@ public sealed partial class CurveEditor : UserControl
         }
 
         // ---- X grid + temp labels ----
-        for (var t = 30; t <= 100; t += 10)
+        for (var t = 30; t <= 110; t += 10)
         {
             var x = XFor(t, plotW);
             Host.Children.Add(new Line
@@ -107,7 +107,7 @@ public sealed partial class CurveEditor : UserControl
                 TextAlignment.Center));
         }
 
-        // ---- Failsafe band (90 °C) ----
+        // ---- Failsafe band at the threshold temperature ----
         var fsX = XFor(FailsafeTempC, plotW);
         Host.Children.Add(new Rectangle
         {
@@ -129,8 +129,24 @@ public sealed partial class CurveEditor : UserControl
             IsHitTestVisible = false,
         });
 
-        Host.Children.Add(Label($"{FailsafeTempC:0} °C failsafe", 10, Res("TfHotBrush"),
-            fsX + 6, PadTop + plotH - 22, Math.Max(0, PadLeft + plotW - fsX - 8), 14, TextAlignment.Left));
+        // Label the failsafe line. It sits near the right edge now, so flip it to the left
+        // side of the line when there isn't room for the full text on the right.
+        const string fsLabel = "{0} °C failsafe";
+        var fsText = string.Format(fsLabel, FailsafeTempC);
+        var fsTextW = 96.0;
+        var fsLabelLeft = fsX + 6;
+        var fsAlign = TextAlignment.Left;
+        var fsBoxW = Math.Max(0, PadLeft + plotW - fsX - 8);
+
+        if (fsBoxW < fsTextW)
+        {
+            fsLabelLeft = fsX - fsTextW - 6;
+            fsBoxW = fsTextW;
+            fsAlign = TextAlignment.Right;
+        }
+
+        Host.Children.Add(Label(fsText, 10, Res("TfHotBrush"),
+            fsLabelLeft, PadTop + plotH - 22, fsBoxW, 14, fsAlign));
 
         // ---- The curve: step line through the points ----
         if (_points.Count >= 1)

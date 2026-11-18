@@ -25,7 +25,7 @@ public sealed partial class HistoryChart : UserControl
     private const double PadBottom = 22;
 
     private const double TempMin = 20;
-    private const double TempMax = 100;
+    private const double TempMax = 110;
 
     private ObservableCollection<HistorySample>? _items;
 
@@ -86,7 +86,7 @@ public sealed partial class HistoryChart : UserControl
         var textBrush = Brush("TfTextTertiaryBrush");
 
         // ---- horizontal grid + left axis labels (temperature) ----
-        for (var t = 30; t <= 90; t += 20)
+        for (var t = 30; t <= 110; t += 20)
         {
             var y = YForTemp(t, plotH);
             host.Children.Add(new Line

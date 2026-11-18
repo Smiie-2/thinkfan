@@ -48,6 +48,6 @@ public interface IFanBackend : IAsyncDisposable
     /// <summary>Create a copy of a profile. Returns the new profile.</summary>
     Task<FanProfile> DuplicateProfileAsync(string profileId, string newName, CancellationToken cancellationToken = default);
 
-    /// <summary>Arm/disarm the 90 °C failsafe.</summary>
+    /// <summary>Arm/disarm the failsafe (max fan at <see cref="FanSafety.ThresholdC"/>).</summary>
     Task SetFailsafeArmedAsync(bool armed, CancellationToken cancellationToken = default);
 }
