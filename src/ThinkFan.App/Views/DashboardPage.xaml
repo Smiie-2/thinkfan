@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ThinkFan.App.Views.DashboardPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ThinkFan.App.Controls"
+    xmlns:vm="using:ThinkFan.App.ViewModels"
+    xmlns:models="using:ThinkFan.App.Models"
+    Background="Transparent">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="26,6,30,24">
+        <StackPanel MaxWidth="1200" HorizontalAlignment="Stretch" Spacing="12">
+
+            <!-- ===== Header ===== -->
+            <Grid Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="0">
+                    <TextBlock Text="Dashboard" Style="{StaticResource TfPageTitle}" />
+                    <TextBlock Text="ThinkPad E14 Gen 6 · single fan · EC firmware R2JET48W"
+                               Style="{StaticResource TfPageSubtitle}" />
+                </StackPanel>
+
+                <controls:SegmentedModeSelector x:Name="ModeSelector"
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- ===== Row 1: sensor + fan cards ===== -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- CPU temperature -->
+                <Border Grid.Column="0" Style="{StaticResource TfCardStrongStyle}" Padding="16,12,16,11">
+                    <StackPanel Spacing="5">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE9CA;" FontSize="11"
+                                          Foreground="{ThemeResource TfHotBrush}" />
+                                <TextBlock Text="CPU TEMPERATURE" Style="{StaticResource TfCardCaption}" />
+                            </StackPanel>
+                            <TextBlock Text="0x78" FontSize="9" FontFamily="Consolas"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <TextBlock x:Name="CpuTempValue"
+                                       Text="{x:Bind ViewModel.CpuTempDisplay, Mode=OneWay}"
+                                       Style="{StaticResource TfMetricValue}" />
+                            <TextBlock Text="°C" Style="{StaticResource TfMetricUnit}" />
+                        </StackPanel>
+
+                        <!-- Temperature bar -->
+                        <Grid x:Name="CpuBarTrack">
+                            <Border Height="4" CornerRadius="2"
+                                    Background="{ThemeResource TfCardBackgroundBrush}" />
+                            <Border x:Name="CpuTempBar" Height="4" CornerRadius="2" Width="4"
+                                    HorizontalAlignment="Left"
+                                    Background="{ThemeResource TfWarmBrush}" />
+                        </Grid>
+
+                        <Grid>
+                            <TextBlock Text="Peak this session" Style="{StaticResource TfLabel}" FontSize="11" />
+                            <TextBlock x:Name="CpuPeak" Text="—" HorizontalAlignment="Right" FontSize="11"
+                                       FontFamily="Consolas"
+                                       Foreground="{ThemeResource TfTextSecondaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Other sensors -->
+                <Border Grid.Column="1" Style="{StaticResource TfCardStyle}" Padding="16,12,16,11">
+                    <StackPanel Spacing="6">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE967;" FontSize="11"
+                                          Foreground="{ThemeResource TfTextSecondaryBrush}" />
+                                <TextBlock Text="OTHER SENSORS" Style="{StaticResource TfCardCaption}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid>
+                            <StackPanel Spacing="-1">
+                                <TextBlock Text="Mainboard" Style="{StaticResource TfLabel}" FontSize="11.5" />
+                                <TextBlock Text="EC 0x79" FontSize="9" FontFamily="Consolas"
+                                           Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.MainboardTempDisplay, Mode=OneWay}"
+                                           FontSize="19" FontWeight="SemiBold" />
+                                <TextBlock Text="°C" FontSize="10.5"
+                                           Foreground="{ThemeResource TfTextSecondaryBrush}"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource TfDividerBrush}" />
+
+                        <Grid>
+                            <StackPanel Spacing="-1">
+                                <TextBlock Text="NVMe SSD" Style="{StaticResource TfLabel}" FontSize="11.5" />
+                                <TextBlock Text="EC 0x7B" FontSize="9" FontFamily="Consolas"
+                                           Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.SsdTempDisplay, Mode=OneWay}"
+                                           FontSize="19" FontWeight="SemiBold" />
+                                <TextBlock Text="°C" FontSize="10.5"
+                                           Foreground="{ThemeResource TfTextSecondaryBrush}"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Fan -->
+                <Border Grid.Column="2" Style="{StaticResource TfCardStrongStyle}" Padding="16,12,16,11">
+                    <StackPanel Spacing="5">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE9CA;" FontSize="11"
+                                          Foreground="{ThemeResource TfAccentBrush}" />
+                                <TextBlock Text="FAN 1" Style="{StaticResource TfCardCaption}" />
+                            </StackPanel>
+                            <TextBlock Text="0x84" FontSize="9" FontFamily="Consolas"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <TextBlock Text="{x:Bind ViewModel.FanRpmDisplay, Mode=OneWay}"
+                                       Style="{StaticResource TfMetricValue}" />
+                            <TextBlock Text="RPM" Style="{StaticResource TfMetricUnit}" />
+                        </StackPanel>
+
+                        <!-- Level pips -->
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Border x:Name="Pip0" Width="24" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip1" Width="24" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip2" Width="24" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip3" Width="24" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip4" Width="24" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip5" Width="24" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip6" Width="24" Height="4" CornerRadius="2" />
+                        </StackPanel>
+
+                        <Grid>
+                            <TextBlock Text="{x:Bind ViewModel.FanLevelDisplay, Mode=OneWay}"
+                                       FontSize="11" FontFamily="Consolas"
+                                       Foreground="{ThemeResource TfTextSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.FanLevelWords, Mode=OneWay}"
+                                       HorizontalAlignment="Right" FontSize="11"
+                                       Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== Row 2: history chart + manual control ===== -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.85*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource TfCardStyle}" Padding="16,12,12,8">
+                    <StackPanel Spacing="3">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="History" Style="{StaticResource TfCardTitle}" FontSize="14" />
+                                <TextBlock Text="last 5 minutes" Style="{StaticResource TfLabel}"
+                                           FontSize="11.5" VerticalAlignment="Center" Margin="0,1,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Border Width="9" Height="3" CornerRadius="2"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource TfHotBrush}" />
+                                    <TextBlock Text="CPU °C" FontSize="10.5"
+                                               Foreground="{ThemeResource TfTextSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Border Width="9" Height="3" CornerRadius="2"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource TfAccentBrush}" />
+                                    <TextBlock Text="fan level" FontSize="10.5"
+                                               Foreground="{ThemeResource TfTextSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <controls:HistoryChart x:Name="Chart" Height="172" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Manual control -->
+                <Border Grid.Column="1" Style="{StaticResource TfCardStyle}" Padding="16,12,16,11">
+                    <StackPanel x:Name="ManualPanel" Spacing="6">
+                        <TextBlock Text="Manual override" Style="{StaticResource TfCardTitle}" FontSize="14" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <TextBlock x:Name="ManualLevelValue" Text="Level 2"
+                                       FontSize="21" FontWeight="SemiBold" />
+                            <TextBlock Text=" / 7" FontSize="11"
+                                       Foreground="{ThemeResource TfTextSecondaryBrush}"
+                                       VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                        </StackPanel>
+
+                        <Slider x:Name="ManualSlider"
+                                Minimum="0" Maximum="7"
+                                StepFrequency="1"
+                                TickFrequency="1"
+                                TickPlacement="Outside"
+                                IsThumbToolTipEnabled="True"
+                                IsEnabled="False"
+                                ValueChanged="OnManualSliderChanged" />
+
+                        <TextBlock x:Name="ManualWords" Text="Level 2 · quiet"
+                                   FontSize="11"
+                                   Foreground="{ThemeResource TfTextTertiaryBrush}" />
+
+                        <Border Height="1" Background="{ThemeResource TfDividerBrush}" />
+
+                        <Grid>
+                            <StackPanel Spacing="-1">
+                                <TextBlock Text="Failsafe" Style="{StaticResource TfLabel}" FontSize="11.5" />
+                                <TextBlock Text="Max at 90 °C"
+                                           FontSize="10"
+                                           Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="FailsafeToggle"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          IsOn="True"
+                                          MinWidth="0"
+                                          OnContent="" OffContent=""
+                                          Toggled="OnFailsafeToggled" />
+                        </Grid>
+
+                        <TextBlock x:Name="StatusText" Text=""
+                                   FontSize="10.5" TextWrapping="Wrap" MaxLines="2"
+                                   Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== Row 3: quick profiles ===== -->
+            <Border Style="{StaticResource TfCardStyle}" Padding="16,11,16,12">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <TextBlock Text="Quick profiles" Style="{StaticResource TfCardTitle}" FontSize="14" />
+                        <TextBlock x:Name="ActiveProfileLabel" HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="11"
+                                   Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                    </Grid>
+
+                    <ItemsControl x:Name="QuickProfileList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:FanProfile">
+                                <Button HorizontalContentAlignment="Stretch"
+                                        Padding="11,7,13,8"
+                                        MinWidth="172"
+                                        Background="{ThemeResource TfCardBackgroundBrush}"
+                                        BorderBrush="{ThemeResource TfCardStrokeBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        Click="OnQuickProfileClick"
+                                        Tag="{x:Bind Id}">
+                                    <Grid ColumnSpacing="9">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Width="24" Height="24"
+                                                CornerRadius="6"
+                                                VerticalAlignment="Center"
+                                                Background="{ThemeResource TfAccentSoftBrush}">
+                                            <FontIcon Glyph="&#xE9D9;" FontSize="11"
+                                                      Foreground="{ThemeResource TfAccentBrush}" />
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="-2">
+                                            <TextBlock Text="{x:Bind Name}" FontSize="12"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="{x:Bind ModeLabel}" FontSize="9.5"
+                                                       FontFamily="Consolas"
+                                                       Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

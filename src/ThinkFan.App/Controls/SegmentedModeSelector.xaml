@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ThinkFan.App.Controls.SegmentedModeSelector"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border x:Name="RootBorder"
+            Background="{ThemeResource TfCardBackgroundBrush}"
+            BorderBrush="{ThemeResource TfCardStrokeBrush}"
+            BorderThickness="1"
+            CornerRadius="7"
+            Padding="3">
+        <Grid ColumnSpacing="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button x:Name="BiosButton" Grid.Column="0" Content="BIOS"
+                    Style="{StaticResource SegButtonStyle}" Click="OnBiosClick" />
+            <Button x:Name="SmartButton" Grid.Column="1" Content="Smart"
+                    Style="{StaticResource SegButtonStyle}" Click="OnSmartClick" />
+            <Button x:Name="ManualButton" Grid.Column="2" Content="Manual"
+                    Style="{StaticResource SegButtonStyle}" Click="OnManualClick" />
+        </Grid>
+    </Border>
+</UserControl>
