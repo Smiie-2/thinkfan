@@ -194,14 +194,29 @@ public sealed class CurveEngine
     }
 
     /// <summary>
-    /// TPFC's two-scan hysteresis rule (fancontrol/fanstuff.cpp:349-401). Returns the level the
-    /// curve wants; <paramref name="held"/> is true when hysteresis says "stay where you are".
+    /// TPFC's hysteresis rule, ported step for step from fancontrol/fanstuff.cpp:349-401.
     /// </summary>
+    /// <remarks>
+    /// TPFC scans upward for the hottest step the temperature reaches whose level is not below the
+    /// current one; if there is none it scans downward for the first step whose level is below the
+    /// current one. A level change is then allowed only if the temperature has left the hysteresis
+    /// band of the target step, and the direction is decided by comparing the temperature with the
+    /// step currently held (<c>LastSmartLevel</c>). Three details are easy to get wrong and are
+    /// preserved here because they define the observable behaviour:
+    /// <list type="number">
+    /// <item>No downward candidate means <b>hold</b>, not "turn off": TPFC leaves
+    /// <c>newfanctrl == -1</c> and does nothing (fanstuff.cpp:364-401).</item>
+    /// <item>Hysteresis is skipped on the very first application after a mode change
+    /// (<c>LastSmartLevel &lt; 0</c>, fanstuff.cpp:384-388).</item>
+    /// <item>With <c>hystUp == 0</c> and <c>hystDown == 0</c> the band is empty, so a change is
+    /// always allowed (fanstuff.cpp:390-397).</item>
+    /// </list>
+    /// </remarks>
     private FanLevel ResolveWithHysteresis(double temperatureC, FanLevel current, out bool held)
     {
         held = false;
 
-        // Upward scan: hottest step the temperature reaches whose level is not below the current one.
+        // Upward scan: hottest step reached whose level is not below the current one.
         // <c>if (temp &gt;= step.temp &amp;&amp; step.fan &gt;= fanctrl)</c> -- fanstuff.cpp:356-361.
         var upIndex = -1;
         for (var i = 0; i < _curve.Points.Count; i++)
@@ -212,38 +227,61 @@ public sealed class CurveEngine
 
         if (upIndex < 0)
         {
-            // Downward scan: first cooler step whose level is below the current one.
+            // Downward scan: first step whose level is below the current one.
             // <c>if (temp &lt;= step.temp &amp;&amp; step.fan &lt; fanctrl)</c> -- fanstuff.cpp:364-372.
             for (var i = 0; i < _curve.Points.Count; i++)
             {
                 var point = _curve.Points[i];
-                if (temperatureC <= point.TemperatureC && point.Level < current)
+                if (temperatureC > point.TemperatureC || point.Level >= current) continue;
+
+                // The fan may only leave the current level once the temperature is below the
+                // current step's temperature minus its hystDown (fanstuff.cpp:390-393).
+                if (IsInsideHysteresis(temperatureC, current, point))
                 {
-                    // Cooling into this step needs temp <= step.temp - hystDown (fanstuff.cpp:391-393).
-                    if (temperatureC > point.TemperatureC - point.HysteresisDownC)
-                    {
-                        held = true;
-                        return current;
-                    }
-                    return point.Level;
+                    held = true;
+                    return current;
                 }
+
+                return point.Level;
             }
 
-            // Below every step: off (or the curve floor when off is disallowed).
-            return _options.AllowOff ? FanLevel.Off : _curve.MinPoint.Level;
+            // No lower step applies (fanstuff.cpp:364-401 leaves newfanctrl at -1): hold.
+            held = true;
+            return current;
         }
 
         var target = _curve.Points[upIndex];
         if (target.Level == current) return current;
 
-        // Rising into this step needs temp >= step.temp + hystUp (fanstuff.cpp:394-397).
-        if (temperatureC < target.TemperatureC + target.HysteresisUpC)
+        if (IsInsideHysteresis(temperatureC, current, target))
         {
             held = true;
             return current;
         }
 
         return target.Level;
+    }
+
+    /// <summary>
+    /// True when the temperature is still inside the band that guards the move between the step
+    /// currently held and <paramref name="target"/> (fanstuff.cpp:390-397).
+    /// </summary>
+    private bool IsInsideHysteresis(double temperatureC, FanLevel current, CurvePoint target)
+    {
+        // First application after a mode change: TPFC ignores hysteresis entirely
+        // (<c>if (this-&gt;LastSmartLevel &lt; 0)</c>, fanstuff.cpp:384).
+        if (_currentStepIndex < 0) return false;
+
+        var heldPoint = _curve.Points[Math.Min(_currentStepIndex, _curve.Points.Count - 1)];
+
+        if (temperatureC < heldPoint.TemperatureC)
+        {
+            // Cooling: need temp <= target.temp - target.hystDown.
+            return temperatureC > target.TemperatureC - target.HysteresisDownC;
+        }
+
+        // Rising (or level: compare against the target's own band): need temp >= target.temp + hystUp.
+        return temperatureC < target.TemperatureC + target.HysteresisUpC;
     }
 
     private FanLevel StepTowards(FanLevel current, FanLevel target)

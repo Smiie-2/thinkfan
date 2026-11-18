@@ -11,8 +11,13 @@ namespace ThinkFan.Core.Simulation;
 /// Implements exactly the handshake TPFC 2.3.3 drives (fancontrol/portio.cpp:68-158):
 /// command byte to the control port, address byte to the data port, data byte to/from the data
 /// port, with IBF cleared once the EC has consumed a byte and OBF set while a read result waits.
-/// Fault injection (<see cref="StallInputBuffer"/>, <see cref="StallOutputBuffer"/>) lets tests
-/// reach every timeout branch.
+/// <para>
+/// OBF is only a <i>status</i> flag here, exactly as on real hardware: the result byte sits in the
+/// data register either way, and reading the data port consumes it. That is what lets a test show
+/// that the strict-OBF mode waits while TPFC's default read does not.
+/// </para>
+/// <para>Fault injection (<see cref="StallInputBuffer"/>, <see cref="StallOutputBuffer"/>,
+/// <see cref="InjectStaleOutput"/>) lets tests reach every timeout and recovery branch.</para>
 /// </remarks>
 public sealed class SimulatedPortIo : IPortIo
 {
@@ -28,7 +33,7 @@ public sealed class SimulatedPortIo : IPortIo
     private Phase _phase = Phase.Idle;
     private byte _address;
     private byte _output;
-    private bool _obf;
+    private bool _outputPending;
     private bool _ibf;
     private byte _lastStatus;
 
@@ -51,18 +56,40 @@ public sealed class SimulatedPortIo : IPortIo
     /// <summary>When set, IBF never clears: every transaction times out.</summary>
     public bool StallInputBuffer { get; set; }
 
-    /// <summary>When set, the output buffer never fills: strict OBF waits time out.</summary>
+    /// <summary>When set, a completed read never raises OBF: only waits that require OBF will time out.</summary>
     public bool StallOutputBuffer { get; set; }
-
-    /// <summary>When set, the first status read after data becomes available reports OBF (stale byte).</summary>
-    public bool LeaveStaleOutput { get; set; }
 
     /// <summary>Number of control-port reads (status polls), for assertions.</summary>
     public long StatusPolls { get; private set; }
 
+    /// <summary>Number of data-port reads, for assertions.</summary>
+    public long DataReads { get; private set; }
+
+    /// <summary>Last status byte handed out, for assertions.</summary>
+    public byte LastStatus => _lastStatus;
+
     /// <inheritdoc />
     public bool CanAccess(EcPortLayout layout) =>
         layout.ControlPort == Layout.ControlPort && layout.DataPort == Layout.DataPort;
+
+    /// <summary>
+    /// Leaves an unread byte in the output buffer, as an interrupted transaction would.
+    /// The next data-port read consumes it.
+    /// </summary>
+    public void InjectStaleOutput(byte value)
+    {
+        lock (_sync)
+        {
+            _output = value;
+            _outputPending = true;
+        }
+    }
+
+    /// <summary>True while a result byte is waiting in the data register.</summary>
+    public bool HasPendingOutput
+    {
+        get { lock (_sync) return _outputPending; }
+    }
 
     /// <inheritdoc />
     public byte ReadPort(ushort port)
@@ -79,13 +106,12 @@ public sealed class SimulatedPortIo : IPortIo
             if (port != Layout.DataPort)
                 throw new EcTransportException($"Simulated EC has no port 0x{port:X4}.", null, "read-port");
 
-            if (_obf)
-            {
-                _obf = LeaveStaleOutput;
-                return _output;
-            }
+            DataReads++;
 
-            return 0xFF;
+            if (!_outputPending) return 0xFF;
+
+            _outputPending = false;
+            return _output;
         }
     }
 
@@ -119,7 +145,7 @@ public sealed class SimulatedPortIo : IPortIo
             _ibf = false;          // consumed since the last poll
 
         if (_ibf) status |= AcpiEc.FlagInputBufferFull;
-        if (_obf) status |= AcpiEc.FlagOutputBufferFull;
+        if (_outputPending && !StallOutputBuffer) status |= AcpiEc.FlagOutputBufferFull;
 
         return status;
     }
@@ -143,7 +169,7 @@ public sealed class SimulatedPortIo : IPortIo
             case Phase.ReadAddress:
                 _address = value;
                 _output = Ecu.Read(value);
-                _obf = !StallOutputBuffer;
+                _outputPending = true;
                 _phase = Phase.Idle;
                 _ibf = true;
                 break;

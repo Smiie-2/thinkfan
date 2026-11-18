@@ -181,6 +181,9 @@ public class AcpiEcTransport : IEcTransport
         }
 
         var deadline = _options.Clock() + _options.FlagTimeout;
+        var iterations = 0;
+        var maxIterations = MaxPollIterations();
+
         while (true)
         {
             var status = _portIo.ReadPort(ctrl);
@@ -194,7 +197,7 @@ public class AcpiEcTransport : IEcTransport
                 return;
             }
 
-            if (_options.Clock() >= deadline)
+            if (_options.Clock() >= deadline || ++iterations >= maxIterations)
                 throw Timeout(op, register, status);
 
             _options.Sleep(_options.PollInterval);
@@ -204,6 +207,8 @@ public class AcpiEcTransport : IEcTransport
     private void WaitForFlag(ushort ctrl, byte flag, bool wantSet, byte register, string step)
     {
         var deadline = _options.Clock() + _options.FlagTimeout;
+        var iterations = 0;
+        var maxIterations = MaxPollIterations();
 
         while (true)
         {
@@ -212,11 +217,19 @@ public class AcpiEcTransport : IEcTransport
 
             if (isSet == wantSet) return;
 
-            if (_options.Clock() >= deadline)
+            // A clock that does not advance (injected time in tests) must still not spin forever.
+            if (_options.Clock() >= deadline || ++iterations >= maxIterations)
                 throw Timeout(step, register, status);
 
             _options.Sleep(_options.PollInterval);
         }
+    }
+
+    /// <summary>Upper bound on a wait loop, so a frozen injected clock cannot hang a caller.</summary>
+    private int MaxPollIterations()
+    {
+        var step = _options.PollInterval > TimeSpan.Zero ? _options.PollInterval : TimeSpan.FromMilliseconds(10);
+        return (int)Math.Clamp(_options.FlagTimeout / step + 2, 2, 100_000);
     }
 
     private EcTimeoutException Timeout(string step, byte register, byte status) =>
