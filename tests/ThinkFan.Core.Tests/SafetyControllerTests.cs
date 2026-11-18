@@ -7,7 +7,7 @@ using Xunit;
 namespace ThinkFan.Core.Tests;
 
 /// <summary>
-/// Safety-controller tests: the 90 °C failsafe, watchdog re-assert, heartbeat loss, EC faults and
+/// Safety-controller tests: the 105 °C failsafe, watchdog re-assert, heartbeat loss, EC faults and
 /// the guaranteed hand-back to the BIOS.
 /// </summary>
 public class SafetyControllerTests
@@ -51,11 +51,11 @@ public class SafetyControllerTests
     }
 
     [Fact]
-    public void Ninety_degrees_engages_the_failsafe_and_forces_maximum()
+    public void Failsafe_temperature_engages_the_failsafe_and_forces_maximum()
     {
         var (fan, safety, _) = CreateSafety();
 
-        var engaged = safety.Observe(90.0);
+        var engaged = safety.Observe(105.0);
 
         Assert.True(engaged);
         Assert.True(safety.IsFailsafeEngaged);
@@ -68,7 +68,7 @@ public class SafetyControllerTests
     {
         var (fan, safety, _) = CreateSafety();
 
-        safety.Observe(95);
+        safety.Observe(110);
         var applied = safety.Assert(FanLevel.Off);
 
         Assert.Equal(FanLevel.Level7, applied);
@@ -80,12 +80,12 @@ public class SafetyControllerTests
     {
         var (fan, safety, _) = CreateSafety();
 
-        safety.Observe(91);
+        safety.Observe(106);
 
-        Assert.True(safety.Observe(88));      // still inside the hold band (release at 82)
+        Assert.True(safety.Observe(100));     // still inside the hold band (release at 95)
         Assert.True(safety.IsFailsafeEngaged);
 
-        Assert.False(safety.Observe(80));     // under 82: release
+        Assert.False(safety.Observe(90));     // under 95: release
         Assert.False(safety.IsFailsafeEngaged);
 
         // Releasing hands the fan back to the BIOS so the caller's curve can take over again.
@@ -98,7 +98,7 @@ public class SafetyControllerTests
     {
         var (fan, safety, _) = CreateSafety();
 
-        var applied = safety.Assert(FanLevel.Level1, temperatureC: 92);
+        var applied = safety.Assert(FanLevel.Level1, temperatureC: 107);
 
         Assert.Equal(FanLevel.Level7, applied);
         Assert.True(safety.IsFailsafeEngaged);
@@ -117,7 +117,7 @@ public class SafetyControllerTests
 
         transport.FailAllWrites = true;
 
-        safety.Observe(95);
+        safety.Observe(110);
 
         Assert.True(safety.HandedBackToBios);
         Assert.Contains(safety.Events, e => e.Kind == "failsafe-write-failed");
@@ -255,7 +255,7 @@ public class SafetyControllerTests
     public void Failsafe_profile_is_maximum_but_never_the_undocumented_0x40_by_default()
     {
         var (_, safety, _) = CreateSafety();
-        safety.Observe(95);
+        safety.Observe(110);
 
         Assert.Equal(FanLevel.Level7, safety.AssertedLevel);
         Assert.NotEqual(FanLevel.FullSpeed, safety.AssertedLevel);

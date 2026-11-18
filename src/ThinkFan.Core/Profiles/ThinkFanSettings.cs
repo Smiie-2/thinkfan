@@ -26,7 +26,7 @@ public sealed class ThinkFanSettings
     public List<FanProfile> CustomProfiles { get; set; } = new();
 
     /// <summary>Temperature at which the failsafe takes over, °C. SPEC: 90 °C -> max.</summary>
-    public double FailsafeTemperatureC { get; set; } = 90;
+    public double FailsafeTemperatureC { get; set; } = 105;
 
     /// <summary>How long the controller may run without a heartbeat before it hands the fan to the BIOS.</summary>
     public int HeartbeatTimeoutSeconds { get; set; } = 15;

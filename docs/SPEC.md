@@ -15,7 +15,7 @@ scorpion421/TPFanCtrl2---Fan-Control-Plugin (C#, PawnIO). Also mews-se/TPFanCtrl
 - ThinkFan.Core (net10.0 class lib): IEcTransport (ReadByte/WriteByte, with OBF/IBF waits + timeouts), PawnIoEcTransport (real, untested on host),
   FakeEcTransport (tests/simulator), ThinkPadFan model (registers: control 0x2F, fan-select 0x31, RPM 0x84/0x85, temps 0x78-0x7F, 0x80=BIOS auto,
   0x40=disengaged, levels 0-7 — VERIFY against TPFC 2.3.3 source, do not trust these blindly), curve engine (hysteresis, ramp smoothing),
-  profiles, safety (90C failsafe -> max, heartbeat loss/exit/crash -> hand back to BIOS 0x80, watchdog re-assert).
+  profiles, safety (105C failsafe -> max fan (default, configurable; stock firmware ramps too slowly, so the app curve does the real work), heartbeat loss/exit/crash -> hand back to BIOS 0x80, watchdog re-assert).
 - ThinkFan.Service (Windows service, SYSTEM) owns the EC; ThinkFan.App (WinUI 3, unprivileged) talks to it over a named pipe (JSON lines).
 - ThinkFan.App: Draft "A" Fluent Dashboard: left nav (Dashboard, Fan curves, Profiles, Automation, Logs, Settings), Mica backdrop,
   cards for CPU temp / other sensors / Fan RPM+level / active profile, 5-min history graph, quick profiles (Silent/Balanced/Performance/Custom),

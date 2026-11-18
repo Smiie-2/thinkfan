@@ -48,16 +48,15 @@ public readonly record struct SafetyEvent(TimeSpan At, string Kind, string Detai
 public sealed class SafetyOptions
 {
     /// <summary>
-    /// Temperature at which the failsafe takes the fan to maximum. The SPEC fixes this at 90 °C.
+    /// Temperature at which the failsafe takes the fan to maximum. Defaults to 105 °C: stock Lenovo firmware spins up too slowly, so the app's own curve is expected to keep temperatures well below this; the failsafe is only the last line before the CPU's ~110 °C TjMax.
     /// </summary>
-    public double FailsafeTemperatureC { get; init; } = 90;
+    public double FailsafeTemperatureC { get; init; } = 105;
 
     /// <summary>
-    /// Temperature the failsafe releases at. Hysteresis keeps it from flapping between 89 and 91 °C;
-    /// 8 °C below the trigger matches the spread between TPFC's last two curve steps
-    /// (TPFanControl.ini:274-275: 80 °C then 90 °C).
+    /// Temperature the failsafe releases at. Hysteresis keeps it from flapping around the trigger;
+    /// 10 °C below the trigger.
     /// </summary>
-    public double FailsafeReleaseTemperatureC { get; init; } = 82;
+    public double FailsafeReleaseTemperatureC { get; init; } = 95;
 
     /// <summary>
     /// Level the failsafe forces. Level 7 is the hottest normal level; 0x40 is opt-in only
@@ -92,7 +91,7 @@ public sealed class SafetyOptions
 }
 
 /// <summary>
-/// Owns the safety rules around the fan: the 90 °C failsafe, the watchdog that re-asserts the level
+/// Owns the safety rules around the fan: the 105 °C failsafe, the watchdog that re-asserts the level
 /// after Intel DTT or LENOVO LITSSVC overwrite it, and the guaranteed hand-back to the BIOS on
 /// dispose, fault or heartbeat loss.
 /// </summary>

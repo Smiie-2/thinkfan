@@ -238,7 +238,7 @@ transactions in one tick. TPFC jumps straight to the target.
 | EC read errors | counts them; over `MaxReadErrors` (default 10, `TPFanControl.ini:139`) switches to BIOS and exits (`fancontrol/fancontrol.cpp:1489-1491`) | `SafetyOptions.MaxConsecutiveReadFailures` (default 5) → hand back to BIOS, keep running |
 | Exit / logoff | writes `0x80`, refuses to exit until verified (`:1332`, `:1407`) | `Shutdown()`/`Dispose()`, `true` only when confirmed |
 | Lid close | forces BIOS mode, restores the previous mode on open (`fancontrol/fancontrol.cpp:1354-1384`) | not in Core (app/service concern) |
-| 90 °C failsafe | **none** — a curve step with `fan 128` is the only escape hatch | `SafetyOptions.FailsafeTemperatureC = 90` → level 7, release at 82, and a new `FanOwner.Failsafe` state the UI can show |
+| 105 °C failsafe | **none** — a curve step with `fan 128` is the only escape hatch | `SafetyOptions.FailsafeTemperatureC = 105` → level 7, release at 95, and a new `FanOwner.Failsafe` state the UI can show |
 | Watchdog re-assert | **none** | `SafetyOptions.WatchdogInterval = 3 s`: re-read `0x2F`, re-write the asserted level if something (DTT/LITSSVC) changed it |
 | Heartbeat | **none** (single process owns the EC) | `HeartbeatTimeout = 15 s` → hand back to BIOS; needed because a separate service owns the EC in phase 3 |
 
@@ -252,7 +252,7 @@ extreme level, off by default.
 timeouts on IBF stall and (in strict mode) OBF stall, stale-output recovery, the register map,
 select-before-write ordering, RPM assembly and plausibility, sensor absent filtering, read-back
 verify + retry, hysteresis including the no-candidate hold, ramp smoothing, all three modes,
-90 °C failsafe engage/hold/release, watchdog re-assert after a simulated DTT steal, heartbeat loss,
+105 °C failsafe engage/hold/release, watchdog re-assert after a simulated DTT steal, heartbeat loss,
 EC fault hand-back, ini import including Fahrenheit detection, and settings JSON round-trip.
 
 **Not verified — needs the laptop (phase 4/5 in the SPEC):**

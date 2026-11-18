@@ -134,8 +134,8 @@ public class SimulatorEndToEndTests
 
         Assert.True(peakLevel >= 4, $"fan never spun up under full load (peak level {peakLevel})");
 
-        // The whole point of the loop: never reach the 90 °C failsafe under sustained full load.
-        Assert.True(final.Snapshot!.MaxTemperature < 90,
+        // The whole point of the loop: never reach the 105 °C failsafe under sustained full load.
+        Assert.True(final.Snapshot!.MaxTemperature < 105,
             $"temperature reached {final.Snapshot.MaxTemperature} °C");
         Assert.False(harness.Controller.Safety.IsFailsafeEngaged);
     }
@@ -180,17 +180,17 @@ public class SimulatorEndToEndTests
     }
 
     [Fact]
-    public void Ninety_degree_stress_forces_maximum_then_releases_on_cooldown()
+    public void Failsafe_stress_forces_maximum_then_releases_on_cooldown()
     {
         using var harness = new Harness(ecuOptions: new SimulatedEcOptions { DttOverrideInterval = null });
 
         // Hold the plant above the failsafe by feeding a synthetic hot temperature.
-        harness.Controller.RunCycle(TimeSpan.Zero, temperatureOverride: 92);
+        harness.Controller.RunCycle(TimeSpan.Zero, temperatureOverride: 107);
         Assert.Equal(FanLevel.Level7, harness.Control);
         Assert.True(harness.Controller.Safety.IsFailsafeEngaged);
 
         // Still hot: stays at maximum even if the curve would ask for less.
-        harness.Controller.RunCycle(harness.Now, temperatureOverride: 88);
+        harness.Controller.RunCycle(harness.Now, temperatureOverride: 100);
         Assert.Equal(FanLevel.Level7, harness.Control);
 
         // Cooled below the release threshold: the failsafe lets go. The safety controller drops the
@@ -331,7 +331,7 @@ public class SimulatorEndToEndTests
 
         harness.Controller.SetProfile(capped);
 
-        // Stay under the 90 °C failsafe, which intentionally overrides the profile ceiling.
+        // Stay under the 105 °C failsafe, which intentionally overrides the profile ceiling.
         var results = harness.Run(60, temperatureOverride: 86);
 
         Assert.All(results, r => Assert.True(r.Snapshot!.Control.Index <= 4 || r.Snapshot.Control.IsBiosAuto,
