@@ -169,7 +169,7 @@ public sealed class SimulatedEc
         var cpu = (byte)Math.Clamp(Math.Round(_temperature), 0, 127);
         var ambient = (byte)Math.Clamp(Math.Round(Plant.AmbientC), 0, 127);
 
-        // Sensor identities follow TPFC 2.3.3's table (fancontrol/fancontrol.cpp:110-121):
+        // Sensor identities follow TPFC 2.3.3's table (fancontrol/fancontrol.cpp:104-119):
         // 0x78 cpu, 0x79 aps, 0x7A crd, 0x7B gpu, 0x7C bat, 0x7D x7d, 0x7E bat, 0x7F x7f.
         _registers[EcRegisters.Temp0 + 0] = cpu;
         _registers[EcRegisters.Temp0 + 1] = Subtract(cpu, 4);       // aps

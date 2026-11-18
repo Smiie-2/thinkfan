@@ -11,7 +11,7 @@ namespace ThinkFan.Core.Curves;
 /// ("<c>Level=temp fan hystUp hystDown</c> ... No hysteresis when temp rises, but 5c when cooling
 /// before switching to this level. Fan will not switch to this level until 55c" for
 /// <c>Level=60 0 0 5</c>) and parsed the same way at TPFanCtrl2 2.3.3
-/// fancontrol/misc.cpp:144-150.
+/// fancontrol/misc.cpp:144-151.
 /// </remarks>
 public sealed record CurvePoint
 {

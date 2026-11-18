@@ -4,7 +4,7 @@ namespace ThinkFan.Core.Hardware;
 
 /// <summary>Identity of one EC temperature sensor, using TPFC 2.3.3's table.</summary>
 /// <param name="Register">EC register offset.</param>
-/// <param name="Name">3-letter name TPFC prints (fancontrol/fancontrol.cpp:110-121).</param>
+/// <param name="Name">3-letter name TPFC prints (fancontrol/fancontrol.cpp:104-119).</param>
 public readonly record struct EcSensor(byte Register, string Name);
 
 /// <summary>
@@ -14,7 +14,7 @@ public readonly record struct EcSensor(byte Register, string Name);
 public static class EcSensors
 {
     /// <summary>
-    /// Sensor table in TPFC order. Names are from fancontrol/fancontrol.cpp:110-121; the
+    /// Sensor table in TPFC order. Names are from fancontrol/fancontrol.cpp:104-119; the
     /// E14 Gen 6 has fewer physical sensors, so several read <see cref="EcRegisters.SensorAbsent"/>.
     /// </summary>
     public static readonly IReadOnlyList<EcSensor> All = new[]

@@ -190,6 +190,10 @@ public sealed class SafetyController : IDisposable
             _assertedLevel = level;
             Owner = level.IsBiosAuto ? FanOwner.Bios : FanOwner.Controller;
             HandedBackToBios = level.IsBiosAuto;
+
+            // The watchdog interval counts from the last write, so a fresh write is not
+            // immediately followed by a redundant verify.
+            _lastWatchdogAt = _options.Clock();
             return level;
         }
     }

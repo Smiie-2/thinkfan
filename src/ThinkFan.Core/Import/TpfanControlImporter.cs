@@ -95,7 +95,7 @@ public sealed class TpfanControlConfig
 /// <c>fancontrol/TPFanControl.ini</c>).
 /// </summary>
 /// <remarks>
-/// Parser rules copied from TPFC's own <c>ReadConfig</c> (fancontrol/misc.cpp:40-540):
+/// Parser rules copied from TPFC's own <c>ReadConfig</c> (fancontrol/misc.cpp:27-695):
 /// <list type="bullet">
 /// <item>case-insensitive <c>key=value</c>, one per line, no sections;</item>
 /// <item>everything after <c>//</c> is a comment, including a trailing comment on a level line —
@@ -172,8 +172,13 @@ public static class TpfanControlImporter
 
         if (lower.StartsWith("menulabel", StringComparison.Ordinal))
         {
-            var label = value.Trim();
-            if (label.EndsWith('/')) label = label[..^1];
+            // TPFC copies until the first '/' and drops everything after it
+            // (fancontrol/misc.cpp:106-112: "copy until '/' excluding tab, carr ret, new line").
+            var label = value;
+            var slash = label.IndexOf('/');
+            if (slash >= 0) label = label[..slash];
+            label = label.Trim();
+
             if (lower.EndsWith("sm2", StringComparison.Ordinal)) config.MenuLabelSM2 = label;
             else config.MenuLabelSM1 = label;
             return;
@@ -221,7 +226,7 @@ public static class TpfanControlImporter
             case "stayontop":
             case "slimdialog":
             case "showtempicon":
-            case "iconeycle":
+            case "iconcycle":
             case "reiccycle":
             case "showbiasedtemps":
             case "showall":
