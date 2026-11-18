@@ -101,15 +101,15 @@ public readonly record struct FanLevel(byte Value) : IComparable<FanLevel>
         _ => $"0x{Value:X2}"
     };
 
-    /// <summary>True when the two levels write the same byte.</summary>
+    /// <summary>True when <paramref name="left"/> ranks hotter/stronger than <paramref name="right"/>.</summary>
     public static bool operator >(FanLevel left, FanLevel right) => left.CompareTo(right) > 0;
 
-    /// <summary>True when the two levels write the same byte.</summary>
+    /// <summary>True when <paramref name="left"/> ranks cooler/weaker than <paramref name="right"/>.</summary>
     public static bool operator <(FanLevel left, FanLevel right) => left.CompareTo(right) < 0;
 
-    /// <summary>True when the two levels write the same byte.</summary>
+    /// <summary>True when <paramref name="left"/> ranks at least as hot as <paramref name="right"/>.</summary>
     public static bool operator >=(FanLevel left, FanLevel right) => left.CompareTo(right) >= 0;
 
-    /// <summary>True when the two levels write the same byte.</summary>
+    /// <summary>True when <paramref name="left"/> ranks at most as hot as <paramref name="right"/>.</summary>
     public static bool operator <=(FanLevel left, FanLevel right) => left.CompareTo(right) <= 0;
 }

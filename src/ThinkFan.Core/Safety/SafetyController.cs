@@ -59,7 +59,10 @@ public sealed class SafetyOptions
     /// </summary>
     public double FailsafeReleaseTemperatureC { get; init; } = 82;
 
-    /// <summary>Level the failsafe forces. Level 7 is the hottest normal level; 0x40 is opt-in only.</summary>
+    /// <summary>
+    /// Level the failsafe forces. Level 7 is the hottest normal level; 0x40 is opt-in only
+    /// (TPFanControl.ini:226-232 warns it may be unsupported and damaging).
+    /// </summary>
     public FanLevel FailsafeLevel { get; init; } = FanLevel.Level7;
 
     /// <summary>
@@ -172,11 +175,6 @@ public sealed class SafetyController : IDisposable
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-
-            if (_options.AllowFullSpeedFailsafe && _options.FailsafeLevel.IsFullSpeed)
-            {
-                // Caller opted into 0x40 for the failsafe; nothing to do here.
-            }
 
             if (IsFailsafeEngaged)
                 return _assertedLevel;
