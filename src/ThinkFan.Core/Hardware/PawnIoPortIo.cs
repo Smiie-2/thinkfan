@@ -75,7 +75,7 @@ public sealed class PawnIoPortIo : IPortIo
         }
         catch (InvalidOperationException ex)
         {
-            throw new EcNotAvailableException("pawnio_open failed; the PawnIO driver is not running.", ex);
+            throw new EcNotAvailableException($"pawnio_open failed: {ex.Message} (driver not running, not elevated, or blocked by Windows).", ex);
         }
 
         try
