@@ -14,7 +14,7 @@ public static class MessageCodec
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
     public static string SerializeLine(IpcMessage message)
@@ -54,7 +54,7 @@ public static class MessageCodec
             if (count == 0)
             {
                 if (bytes.Count == 0) return null;
-                break;
+                throw new IpcProtocolException("Message ended before the newline terminator.");
             }
             if (oneByte[0] == (byte)'\n') break;
             if (bytes.Count >= maxLineBytes) throw new IpcProtocolException($"Message exceeds the {maxLineBytes}-byte line limit.");

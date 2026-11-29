@@ -55,13 +55,18 @@ public sealed class PawnIoPortIo : IPortIo
     /// <param name="layout"><see cref="EcPortLayout.Type2Classic"/> or <see cref="EcPortLayout.Type1ThinkPad"/>.</param>
     /// <param name="modulePath">Path to the module blob; when null a search is performed.</param>
     /// <exception cref="EcNotAvailableException">The driver, the library or the module is missing.</exception>
-    public PawnIoPortIo(EcPortLayout layout, string? modulePath = null)
+    public PawnIoPortIo(EcPortLayout layout, string? modulePath = null, string? expectedModuleSha256 = null)
     {
         _layout = Normalise(layout);
         var module = modulePath ?? ResolveModule(ModuleNameFor(_layout));
 
         if (!File.Exists(module))
             throw new EcNotAvailableException($"PawnIO module not found: {module}.");
+
+        var blob = File.ReadAllBytes(module);
+        if (expectedModuleSha256 is not null && !Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(blob))
+                .Equals(expectedModuleSha256, StringComparison.OrdinalIgnoreCase))
+            throw new EcNotAvailableException("PawnIO module does not match its required SHA-256.");
 
         nint handle;
         try
@@ -80,7 +85,6 @@ public sealed class PawnIoPortIo : IPortIo
 
         try
         {
-            var blob = File.ReadAllBytes(module);
             PawnIoNative.Load(handle, blob);
             VerifyModuleAnswers(handle);
         }
@@ -117,8 +121,7 @@ public sealed class PawnIoPortIo : IPortIo
         ObjectDisposedException.ThrowIf(_disposed, this);
         EnsureAllowed(port);
 
-        PawnIoNative.Execute(_handle, ReadFunction, new ulong[] { port }, 1, out var output);
-        return (byte)(output.Length > 0 ? output[0] : 0);
+        return ReadPortFrom(_handle, port);
     }
 
     /// <inheritdoc />
@@ -136,7 +139,15 @@ public sealed class PawnIoPortIo : IPortIo
     /// </summary>
     private void VerifyModuleAnswers(nint handle)
     {
-        PawnIoNative.Execute(handle, ReadFunction, new ulong[] { _layout.ControlPort }, 1, out _);
+        _ = ReadPortFrom(handle, _layout.ControlPort);
+    }
+
+    private static byte ReadPortFrom(nint handle, ushort port)
+    {
+        var count = PawnIoNative.Execute(handle, ReadFunction, new ulong[] { port }, 1, out var output);
+        if (count != 1 || output[0] > byte.MaxValue)
+            throw new EcTransportException("PawnIO returned an invalid byte response.", null, "port-read");
+        return (byte)output[0];
     }
 
     private void EnsureAllowed(ushort port)

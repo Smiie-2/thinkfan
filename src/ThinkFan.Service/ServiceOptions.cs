@@ -1,8 +1,9 @@
 namespace ThinkFan.Service;
 
-public sealed class ServiceOptions
+public sealed record ServiceOptions(bool EnableWrites = false)
 {
-    public bool EnableWrites { get; set; } = false;
-    public int HeartbeatTimeoutSeconds { get; set; } = 5;
-    public int PollIntervalMilliseconds { get; set; } = 250;
+    public TimeSpan HeartbeatTimeout { get; init; } = TimeSpan.FromSeconds(5);
+    public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(500);
+    public TimeSpan FrameTimeout { get; init; } = TimeSpan.FromSeconds(5);
+    public TimeSpan ReplyTimeout { get; init; } = TimeSpan.FromSeconds(1);
 }

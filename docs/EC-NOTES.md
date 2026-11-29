@@ -1,5 +1,7 @@
 # EC notes — what TPFanCtrl2 actually does, and what this project does instead
 
+**Release note:** The historical Core/reference behavior below is not the shipping E14 service policy. The laptop subsequently demonstrated Type2Classic / `LpcACPIEC` only, with control values 2 and 5 and verified BIOS return at `0x80`. See the [release README](../release/README.md) for the actual model/BIOS gate, write allowlist and fallback limits.
+
 Everything below is derived from source read at these exact tags/commits (fetched from
 `raw.githubusercontent.com`, never executed, never built):
 
@@ -196,9 +198,8 @@ on `WM_ENDSESSION` (`:1332`, `:1407`), and it **refuses to exit** if that write 
 
 This project keeps that contract: `SafetyController.HandBack()` / `Shutdown()` retry the `0x80`
 write, report `true` only when the EC confirmed it, and run from `Dispose()`.
-Because the EC's power-on default is BIOS control, even an unconfirmed hand-back leaves the fan in
-a safe state once the process is gone; that is recorded as a `hand-back-unconfirmed` event rather
-than hidden.
+An unconfirmed hand-back is recorded as a `hand-back-unconfirmed` event rather than hidden.
+Process exit alone is not a power cycle and does not prove the EC returned to BIOS control.
 
 ## 4. Level semantics as TPFC documents them
 

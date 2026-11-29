@@ -45,7 +45,7 @@ internal static class PawnIoNative
         [MarshalAs(UnmanagedType.LPStr)] string name,
         ulong[]? input,
         nuint inputSize,
-        ulong[]? output,
+        [Out] ulong[]? output,
         nuint outputSize,
         out nuint returnSize);
 

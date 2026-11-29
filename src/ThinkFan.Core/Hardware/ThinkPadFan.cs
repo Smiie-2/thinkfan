@@ -12,6 +12,9 @@ public sealed class ThinkPadFanOptions
     /// </summary>
     public bool SingleFan { get; init; } = true;
 
+    /// <summary>Single-fan EC with dedicated registers; never access the selector.</summary>
+    public bool UseDedicatedFanRegisters { get; init; }
+
     /// <summary>
     /// Number of level-write attempts before reporting failure. TPFC loops five times, sleeping
     /// 300 ms between tries, because a concurrent writer can win the race (fanstuff.cpp:431-462).
@@ -68,6 +71,8 @@ public sealed class ThinkPadFan : IDisposable
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _options = options ?? new ThinkPadFanOptions();
+        if (_options.UseDedicatedFanRegisters && !_options.SingleFan)
+            throw new ArgumentException("Dedicated registers require a single fan.", nameof(options));
     }
 
     /// <summary>Transport in use (diagnostics).</summary>
@@ -188,6 +193,7 @@ public sealed class ThinkPadFan : IDisposable
 
     private void WriteFanSelect(byte select)
     {
+        if (_options.UseDedicatedFanRegisters) return;
         if (_transport.ReadByte(EcRegisters.FanSelect) == select) return;
 
         _transport.WriteByte(EcRegisters.FanSelect, select);

@@ -15,7 +15,9 @@ namespace ThinkFan.Ipc;
 public abstract record IpcMessage;
 
 public sealed record HelloMessage(string Client, int ProtocolVersion = 1) : IpcMessage;
-public sealed record StatusMessage(string Mode, int FanLevel, int Rpm, IReadOnlyList<double> Temps, string FanController) : IpcMessage;
+public sealed record StatusMessage(string Mode, int FanLevel, int Rpm, IReadOnlyList<double> Temps, string FanController,
+    string Profile = "balanced", bool TelemetryValid = false, bool CanTakeControl = false, bool WritesEnabled = false,
+    string? Notice = null, int? CpuC = null, int? HottestC = null) : IpcMessage;
 public enum FanMode { Bios, Smart, Manual }
 public sealed record SetModeMessage(FanMode Mode) : IpcMessage;
 public sealed record SetLevelMessage(int Level) : IpcMessage;

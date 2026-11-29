@@ -1,95 +1,288 @@
-using ThinkFan.Core.Control;
 using ThinkFan.Core.Ec;
 using ThinkFan.Core.Hardware;
 using ThinkFan.Core.Profiles;
-using ThinkFan.Core.Safety;
 using ThinkFan.Ipc;
-using IpcFanMode = ThinkFan.Ipc.FanMode;
-using CoreFanMode = ThinkFan.Core.Profiles.FanMode;
+using FanMode = ThinkFan.Ipc.FanMode;
 
 namespace ThinkFan.Service;
 
-/// <summary>Applies one connected client's protocol messages to the shared Core controller.</summary>
-public sealed class FanSession
+/// <summary>Release policy for one fan. All calls run on the same serialized worker, including cleanup.</summary>
+public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<string?> detectConflict,
+    Action<string>? report = null, Func<TimeSpan>? clock = null)
 {
-    private readonly ThinkPadFan _fan;
-    private readonly FanController _controller;
-    private readonly ServiceOptions _options;
-    private readonly Func<TimeSpan> _clock;
-    private bool _closed;
-    private bool _heartbeatExpired;
-    private TimeSpan _lastMaintenance;
+    public const int CriticalC = 85;
+    private static readonly TimeSpan MaxSampleAge = TimeSpan.FromSeconds(2);
+    private FanMode _mode = FanMode.Bios;
+    private string _profile = "balanced";
+    private int _manualLevel = 5;
+    private bool _connected, _hello;
+    private TimeSpan? _heartbeat;
+    private TimeSpan _sampledAt;
+    private EcSnapshot? _sample;
+    private int? _control, _asserted, _attempted;
+    private int _restoreAttempts;
+    private string? _fault, _blocking;
+    private bool _thermalBoost;
+    private TimeSpan? _rpmLowSince;
+    private TimeSpan Now => clock?.Invoke() ?? TimeSpan.FromMilliseconds(Environment.TickCount64);
+    private bool Pending => _asserted.HasValue || _attempted.HasValue;
+    private bool HasLease => _connected && _heartbeat is { } last && Now - last < options.HeartbeatTimeout;
+    private bool Valid => _sample is not null && Now - _sampledAt < MaxSampleAge;
 
-    public FanSession(ThinkPadFan fan, FanController controller, ServiceOptions options, Func<TimeSpan>? clock = null)
+    public void Connect()
     {
-        _fan = fan; _controller = controller; _options = options;
-        _clock = clock ?? (() => TimeSpan.FromMilliseconds(Environment.TickCount64));
-        _lastMaintenance = _clock();
-        _controller.Safety.Heartbeat();
+        _connected = true;
+        _hello = false;
+        _heartbeat = null;
+        _profile = "balanced";
+        _manualLevel = 5;
     }
 
-    public IpcMessage? Handle(IpcMessage message)
+    public IpcMessage Handle(IpcMessage message)
     {
-        ArgumentNullException.ThrowIfNull(message);
+        CheckExpiry();
+        if (message is HelloMessage hello)
+        {
+            if (hello.ProtocolVersion != 1) return new ErrorMessage("protocol", "Unsupported protocol version.");
+            _hello = true;
+            return Status();
+        }
+        if (!_hello) return new ErrorMessage("protocol", "Send Hello first.");
+        if (message is HeartbeatMessage)
+        {
+            _heartbeat = Now;
+            return new AckMessage();
+        }
+        if (!options.EnableWrites) return new ErrorMessage("writes-disabled", "Service is read-only.");
+        if (message is SetModeMessage { Mode: FanMode.Bios })
+        {
+            Release("BIOS requested", attempt: true);
+            if (!Pending) RefreshAndControl();
+            return _control == 0x80 && !Pending ? new AckMessage() : Blocked();
+        }
+        if (!HasLease) return new ErrorMessage("heartbeat", "An active heartbeat is required for control.");
+        if (_mode == FanMode.Bios && Pending) return Blocked();
+
+        var previousProfile = _profile;
         switch (message)
         {
-            case HeartbeatMessage:
-                _heartbeatExpired = false;
-                _controller.Safety.Heartbeat();
-                return new AckMessage();
-            case SetModeMessage request:
-                if (!_options.EnableWrites) return ReadOnlyError("SetMode");
-                _controller.SetMode(request.Mode switch
-                { IpcFanMode.Bios => CoreFanMode.Bios, IpcFanMode.Smart => CoreFanMode.Smart, _ => CoreFanMode.Manual });
-                return new AckMessage();
-            case SetLevelMessage request:
-                if (!_options.EnableWrites) return ReadOnlyError("SetLevel");
-                if (request.Level is < 0 or > 7) return new ErrorMessage("invalid-level", "Fan level must be between 0 and 7.");
-                _controller.ManualLevel = FanLevel.FromIndex(request.Level);
-                _controller.SetMode(CoreFanMode.Manual);
-                _controller.Safety.Assert(_controller.ManualLevel);
-                return new AckMessage();
-            case SetProfileMessage request:
-                if (!_options.EnableWrites) return ReadOnlyError("SetProfile");
-                var profile = ProfileLibrary.FindBuiltIn(request.Profile);
-                if (profile is null) return new ErrorMessage("unknown-profile", $"Unknown profile '{request.Profile}'.");
-                _controller.SetProfile(profile);
-                return new AckMessage();
-            case HelloMessage:
-                return Status();
+            case SetProfileMessage request when ProfileLibrary.FindBuiltIn(request.Profile) is { } profile:
+                _profile = profile.Id;
+                if (_mode != FanMode.Smart) return new AckMessage();
+                break;
+            case SetProfileMessage:
+                return new ErrorMessage("unknown-profile", "Use Silent, Balanced, or Performance.");
+            case SetLevelMessage { Level: 2 or 5 } request:
+                _mode = FanMode.Manual; _manualLevel = request.Level; break;
+            case SetLevelMessage:
+                return new ErrorMessage("invalid-level", "Only levels 2 and 5 are supported.");
+            case SetModeMessage { Mode: FanMode.Smart or FanMode.Manual } request:
+                _mode = request.Mode; break;
             default:
-                return new ErrorMessage("unsupported-message", "Unsupported request message.");
+                return new ErrorMessage("unsupported-message", "Unsupported request.");
         }
+
+        _fault = null;
+        if (!RefreshAndControl())
+        {
+            _profile = previousProfile;
+            return Blocked();
+        }
+        return new AckMessage();
     }
 
     public StatusMessage Status()
     {
-        var snapshot = _fan.ReadSnapshot();
-        var mode = _controller.Mode.ToString().ToLowerInvariant();
-        var temps = snapshot.Temperatures.Where(t => t.Celsius.HasValue).Select(t => (double)t.Celsius!.Value).ToArray();
-        return new StatusMessage(mode, snapshot.Control.Value, snapshot.FanRpm, temps,
-            snapshot.BiosOwnsFan ? "bios" : _controller.Safety.Owner.ToString().ToLowerInvariant());
+        var sample = Valid ? _sample : null;
+        var owner = _control switch
+        {
+            0x80 when !Pending => "bios",
+            _ when _mode != FanMode.Bios && _control == _asserted && _asserted.HasValue => "thinkfan",
+            _ when Pending => "unconfirmed",
+            null => "unknown",
+            _ => "external",
+        };
+        return new(_mode.ToString().ToLowerInvariant(), _control ?? -1, sample?.FanRpm ?? -1,
+            sample?.Temperatures.Where(t => t.IsValid).Select(t => (double)t.Celsius!.Value).ToArray() ?? [], owner,
+            _profile, sample is not null, options.EnableWrites && _blocking is null && sample is not null &&
+                (owner == "bios" || owner == "thinkfan") && sample.MaxTemperature < CriticalC,
+            options.EnableWrites, _blocking ?? _fault, sample?.CpuTemperature, sample?.MaxTemperature);
     }
 
-    /// <summary>Runs safety watchdog and, when enabled, the existing Core control cycle.</summary>
     public void Maintain()
     {
-        if (_closed) return;
-        var eventCount = _controller.Safety.Events.Count;
-        _controller.Tick();
-        if (_controller.Safety.Events.Skip(eventCount).Any(e => e.Kind == "heartbeat-lost")) _heartbeatExpired = true;
-        if (_heartbeatExpired) return;
-        if (_options.EnableWrites) _controller.RunCycle(_clock());
-        _lastMaintenance = _clock();
+        CheckExpiry();
+        RefreshAndControl();
     }
 
     public void Disconnect()
     {
-        if (_closed) return;
-        _closed = true;
-        _controller.HandBack(SafetyExitReason.HeartbeatLost);
+        _connected = false;
+        _heartbeat = null;
+        Release("Client disconnected", attempt: true, quietIfIdle: true);
     }
 
-    private static ErrorMessage ReadOnlyError(string operation) =>
-        new("writes-disabled", $"{operation} rejected: service writes are disabled.");
+    public void Shutdown() => Release("Service stopping", attempt: true, quietIfIdle: true);
+
+    private bool RefreshAndControl()
+    {
+        try
+        {
+            // Read live sensors, confirm ownership, apply at most one normal write, and verify it
+            // under the same cooperative lock. No await or IPC I/O while the lock is held.
+            var conflict = options.EnableWrites ? Conflict() : null;
+            var sampleStarted = Now;
+            var apply = WithEc(() =>
+            {
+                var snapshot = fan.ReadSnapshot();
+                _control = snapshot.Control.Value;
+                if (snapshot.CpuTemperature is not (>= 10 and <= 110) || snapshot.MaxTemperature is > 110 ||
+                    snapshot.FanRpm < 0 || Now - sampleStarted >= MaxSampleAge)
+                    throw new InvalidDataException("Thermal/RPM sample is invalid or too old.");
+                _sample = snapshot;
+                _sampledAt = sampleStarted;
+                _blocking = conflict ?? (_control == 0x80 || _control == _asserted ? null :
+                    "EC fan byte is not owned by ThinkFan or BIOS. Close competing tools and restore BIOS control.");
+
+                if (_mode == FanMode.Bios) return false;
+                if (_blocking is not null) return false;
+                if (_asserted.HasValue && _control != _asserted)
+                {
+                    _blocking = "Firmware or another tool changed the fan byte. ThinkFan stopped controlling it.";
+                    return false;
+                }
+                if (snapshot.MaxTemperature >= CriticalC)
+                {
+                    _blocking = $"EC temperature reached {CriticalC} °C. Firmware cooling takes over.";
+                    return false;
+                }
+                if (_asserted.HasValue && snapshot.FanRpm < 400)
+                {
+                    _rpmLowSince ??= Now;
+                    if (Now - _rpmLowSince >= TimeSpan.FromSeconds(5))
+                    {
+                        _blocking = "Fan RPM remained too low after spin-up. Firmware cooling takes over.";
+                        return false;
+                    }
+                }
+                else _rpmLowSince = null;
+                if (!HasLease || !options.EnableWrites) return false;
+
+                var threshold = _mode == FanMode.Manual ? 65 : _profile switch
+                {
+                    "silent" => 64, "performance" => 48, _ => 56,
+                };
+                _thermalBoost = snapshot.MaxTemperature >= threshold - (_thermalBoost ? 4 : 0);
+                var level = _thermalBoost || (_mode == FanMode.Manual && _manualLevel == 5) ? 5 : 2;
+                if (_asserted == level) return true;
+                // A process may have appeared since the sample. Any failure now leaves no new takeover.
+                _blocking = Conflict();
+                if (_blocking is null && fan.ReadControl().Value != _control)
+                    _blocking = "The fan byte changed during validation. No new level was written.";
+                if (_blocking is not null || !HasLease || !Valid) return false;
+                _attempted = level; // Write may have landed even if its acknowledge/read-back fails.
+                fan.SetControl(FanLevel.FromIndex(level));
+                _control = _asserted = level;
+                _attempted = null;
+                _restoreAttempts = 0;
+                return true;
+            });
+            if (apply) return true;
+            if (_mode != FanMode.Bios) Release(_blocking ?? "Control lease or fresh telemetry unavailable", attempt: true);
+            else if (Pending) TryRestore();
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _sample = null;
+            _control = null;
+            _blocking = $"EC telemetry/control failed: {ex.Message}";
+            Release(_blocking, attempt: true);
+            return false;
+        }
+    }
+
+    private void CheckExpiry()
+    {
+        if (_mode != FanMode.Bios && !HasLease)
+        {
+            _heartbeat = null;
+            Release("Heartbeat expired", attempt: true);
+        }
+    }
+
+    private void Release(string why, bool attempt, bool quietIfIdle = false)
+    {
+        var active = _mode != FanMode.Bios || Pending;
+        _mode = FanMode.Bios;
+        _thermalBoost = false;
+        _rpmLowSince = null;
+        if (active || !quietIfIdle)
+        {
+            if (_fault != why) report?.Invoke(why);
+            _fault = why;
+        }
+        if (attempt && Pending) TryRestore();
+    }
+
+    private void TryRestore()
+    {
+        if (!options.EnableWrites || !Pending) return;
+        try
+        {
+            var conflict = Conflict();
+            WithEc(() =>
+            {
+                int? current;
+                try { current = fan.ReadControl().Value; }
+                catch { current = null; }
+                _control = current;
+                if (current == 0x80)
+                {
+                    ConfirmRestore();
+                    return true;
+                }
+                // Don't overwrite an observed third-party setting. If the read failed, still
+                // attempt BIOS when no competing process is known (our write may still be active).
+                if (current.HasValue && current != _asserted && current != _attempted)
+                {
+                    _asserted = _attempted = null;
+                    _fault = "Another writer owns the fan; BIOS hand-back was not confirmed. No further writes.";
+                    report?.Invoke(_fault);
+                    return false;
+                }
+                if (_restoreAttempts >= (conflict is null ? 3 : 1) || (conflict is not null && !current.HasValue))
+                    return false;
+                _restoreAttempts++;
+                _control = null;
+                if (!fan.HandToBios()) throw new IOException("EC did not read back 0x80.");
+                _control = 0x80;
+                ConfirmRestore();
+                return true;
+            });
+        }
+        catch (Exception ex)
+        {
+            _control = null;
+            report?.Invoke($"BIOS hand-back not confirmed: {ex.Message}");
+        }
+    }
+
+    private void ConfirmRestore()
+    {
+        _asserted = _attempted = null;
+        _restoreAttempts = 0;
+        report?.Invoke("BIOS hand-back verified (0x80).");
+    }
+
+    private string? Conflict()
+    {
+        try { return detectConflict(); }
+        catch (Exception ex) { return $"Cannot check for conflicting fan controllers: {ex.Message}"; }
+    }
+
+    private ErrorMessage Blocked() => new("control-blocked", _blocking ?? (_control == 0x80 && !Pending
+        ? _fault : "BIOS hand-back or fan ownership is unconfirmed. Check the laptop before retrying.") ?? "Control is unavailable.");
+
+    private T WithEc<T>(Func<T> action) => fan.Transport is ReleaseEcTransport ec ? ec.RunExclusive(action) : action();
 }

@@ -65,17 +65,22 @@ public sealed class EcMutexGate : IDisposable
 
             for (var i = 0; i < Names.Count; i++)
             {
-                var mutex = GetOrCreate(i);
-                var remaining = Math.Max(0, deadline - Environment.TickCount64);
                 var acquired = false;
                 try
                 {
+                    var mutex = GetOrCreate(i);
+                    var remaining = Math.Max(0, deadline - Environment.TickCount64);
                     acquired = mutex.WaitOne((int)remaining);
                 }
                 catch (AbandonedMutexException)
                 {
                     // The previous owner died while holding it; the OS hands us ownership.
                     acquired = true;
+                }
+                catch
+                {
+                    ReleaseLocked(i - 1);
+                    throw;
                 }
 
                 if (!acquired)

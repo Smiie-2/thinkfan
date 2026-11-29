@@ -55,6 +55,15 @@ public class AcpiEcTransport : IEcTransport
     /// <summary>Number of writes attempted (diagnostics/tests).</summary>
     public long WriteCount { get; private set; }
 
+    /// <summary>Holds the cooperative EC mutex across a synchronous multi-register operation.</summary>
+    public T RunExclusive<T>(Func<T> operation)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        EnsureOpen();
+        using var lease = AcquireMutex();
+        return operation();
+    }
+
     /// <inheritdoc />
     public void Open()
     {
