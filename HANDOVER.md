@@ -20,6 +20,8 @@ The source includes the real IPC backend, a live history graph with no seeded da
 
 A `ThinkFan-E14Gen6-0.4.0-win-x64.zip` candidate existed at the pause and passed ZIP integrity verification. It is not an approved release. SHA-256: `a5b2cebeb12fa32cad584e1a235df73aae7fe903495d332eb66d8d0c119f016e`. The package's README describes a fixture-based UI smoke; treat that as build-side evidence, not laptop acceptance. Before shipping, tie a fresh package and test results to the pushed source.
 
+**Open issue from the interrupted smoke test:** The worker reported live telemetry, mode changes, and BIOS hand-back on the simulated fixture, but choosing a profile while in Manual appeared to return control to firmware. This is an unconfirmed observation, not a diagnosis. Reproduce at the protocol level and compare the profile, requested mode, actual ownership, and any safety reason before changing behavior.
+
 ## Resume and verify
 
 1. Check out `feat/live-winui`. Use Windows x64 with .NET 10 SDK and Windows App SDK 1.8 tooling. From the repo root run `dotnet test ThinkFan.sln -c Release` and `dotnet build ThinkFan.sln -c Release -warnaserror`. On the previous development host the .NET 10 SDK was under `.dotnet-sdk` in the user home, rather than the default SDK on PATH.
