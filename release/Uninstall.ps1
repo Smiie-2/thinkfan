@@ -3,8 +3,10 @@
 param()
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not [Environment]::Is64BitProcess -or -not ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole('Administrator')) {
-    throw 'Open elevated 64-bit Windows PowerShell and rerun Uninstall.ps1.'
+if (-not [Environment]::Is64BitProcess) { throw 'This is 32-bit PowerShell. Open Windows PowerShell (not x86) and rerun Uninstall.ps1.' }
+$principal = [Security.Principal.WindowsPrincipal]::new($identity)
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'This PowerShell process is not elevated. Choose Run as administrator and rerun Uninstall.ps1.'
 }
 $pf = [Environment]::GetFolderPath('ProgramFiles')
 $root = Join-Path $pf 'ThinkFan'

@@ -18,7 +18,7 @@ dotnet = args.dotnet.resolve(strict=True)
 env = dict(os.environ, DOTNET_ROOT=str(dotnet.parent))
 artifacts = root / "artifacts"
 artifacts.mkdir(exist_ok=True)
-archive = artifacts / "ThinkFan-E14Gen6-0.3.0-win-x64.zip"
+archive = artifacts / "ThinkFan-E14Gen6-0.3.0-win-x64-installer-fix.zip"
 
 with tempfile.TemporaryDirectory(prefix="package-", dir=artifacts) as temp:
     work = Path(temp)
