@@ -45,10 +45,28 @@ public sealed partial class MainWindow : Window
         _vm.Dashboard.PropertyChanged += OnDashboardPropertyChanged;
         _vm.Profiles.ProfilesChanged += async (_, _) => await RefreshQuickProfilesAsync();
         _vm.Backend.ConnectionChanged += (_, _) => _dispatcher.TryEnqueue(UpdateBackendBadge);
+        Closed += OnWindowClosed;
 
         ContentFrame.Navigate(typeof(Views.DashboardPage), _vm);
 
         _ = InitializeAsync();
+    }
+
+    private void OnWindowClosed(object sender, WindowEventArgs args)
+    {
+        if (_vm is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _vm.Backend.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // Best-effort pipe teardown on exit so the service triggers immediate BIOS hand-back.
+        }
     }
 
     private async Task InitializeAsync()
@@ -143,6 +161,7 @@ public sealed partial class MainWindow : Window
                 Models.ControlOwner.Bios => "TfPillBiosBrush",
                 Models.ControlOwner.ThinkFan => "TfCoolBrush",
                 Models.ControlOwner.Failsafe => "TfHotBrush",
+                Models.ControlOwner.External => "TfWarmBrush",
                 _ => "TfTextTertiaryBrush",
             }];
 
@@ -152,6 +171,7 @@ public sealed partial class MainWindow : Window
                 Models.ControlOwner.Bios => "TfPillBiosBgBrush",
                 Models.ControlOwner.ThinkFan => "TfPillAppBgBrush",
                 Models.ControlOwner.Failsafe => "TfPillFailsafeBgBrush",
+                Models.ControlOwner.External => "TfPillFailsafeBgBrush",
                 _ => "TfCardBackgroundBrush",
             }];
 

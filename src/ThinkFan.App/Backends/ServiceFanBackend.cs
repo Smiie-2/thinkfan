@@ -15,7 +15,8 @@ public sealed class ServiceFanBackend : IFanBackend
 
     private readonly FanServiceSession _session;
     private readonly DateTimeOffset _startedAt = DateTimeOffset.Now;
-    private readonly ConcurrentDictionary<string, int> _thresholds = new(BoostThresholdPolicy.Defaults);
+    private readonly ConcurrentDictionary<string, FanCurveDto> _curves =
+        new(FanCurvePolicy.Defaults.ToDictionary(k => k.Key, v => FanCurvePolicy.Clone(v.Value)));
     private TelemetrySnapshot? _latest;
 
     public ServiceFanBackend() : this(new FanServiceSession()) { }
@@ -30,26 +31,36 @@ public sealed class ServiceFanBackend : IFanBackend
 
     public string DisplayName => "ThinkFan Service";
 
-    public bool IsConnected => _session.LastStatus?.TelemetryValid == true;
+    private bool IsLinkUp => _session.State is ServiceConnectionState.Connected or ServiceConnectionState.Faulted;
+
+    public bool IsConnected => IsLinkUp && _session.LastStatus?.TelemetryValid == true;
 
     public string? ConnectionError
     {
         get
         {
             var status = _session.LastStatus;
-            if (status?.TelemetryValid == true)
+            if (IsLinkUp && status?.TelemetryValid == true)
             {
-                return status.Notice;
+                return IsRealNotice(status.Notice) ? status.Notice : null;
             }
 
-            if (_session.State == ServiceConnectionState.Connecting)
+            if (IsLinkUp && status is { TelemetryValid: false })
             {
-                return "Connecting to the ThinkFan service…";
+                return IsRealNotice(status.Notice)
+                    ? status.Notice
+                    : "Waiting for valid thermal telemetry from the ThinkFan service…";
             }
 
             if (_session.LastError is { } error)
             {
                 return error;
+            }
+
+            if (_session.State == ServiceConnectionState.Connecting &&
+                DateTimeOffset.Now - _startedAt < TimeSpan.FromSeconds(2.5))
+            {
+                return "Connecting to the ThinkFan service…";
             }
 
             return DateTimeOffset.Now - _startedAt < StartupGrace
@@ -63,6 +74,8 @@ public sealed class ServiceFanBackend : IFanBackend
     public event EventHandler<TelemetrySnapshot>? TelemetryUpdated;
 
     public event EventHandler? ConnectionChanged;
+
+    public event EventHandler? ThresholdsChanged;
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -80,9 +93,9 @@ public sealed class ServiceFanBackend : IFanBackend
 
     public async Task<string?> SetManualLevelAsync(int level, CancellationToken cancellationToken = default)
     {
-        if (level is not (FanLevels.Low or FanLevels.High))
+        if (!FanLevels.IsSupported(level))
         {
-            return $"This build only supports manual levels {FanLevels.Low} and {FanLevels.High}.";
+            return "Supported manual levels are 0–7 and Disengaged (0x40).";
         }
 
         return Error(await _session.CommandAsync(new SetLevelMessage(level), cancellationToken).ConfigureAwait(false));
@@ -91,28 +104,26 @@ public sealed class ServiceFanBackend : IFanBackend
     public async Task<string?> ActivateProfileAsync(string profileId, CancellationToken cancellationToken = default)
         => Error(await _session.CommandAsync(new SetProfileMessage(profileId), cancellationToken).ConfigureAwait(false));
 
-    public async Task<string?> SetThresholdAsync(string profileId, int thresholdC, CancellationToken cancellationToken = default)
+    public async Task<string?> SetCurveAsync(string profileId, IReadOnlyList<CurvePoint> points, int hysteresisC,
+        CancellationToken cancellationToken = default)
     {
-        if (!_thresholds.TryGetValue(profileId, out var current))
+        if (!_curves.ContainsKey(profileId))
         {
             return "Only Silent, Balanced and Performance can be edited.";
         }
 
-        if (thresholdC is < FanProfile.MinThresholdC or > FanProfile.MaxThresholdC)
+        var dto = new FanCurveDto(points.Select(p => p.ToDto()).ToArray(), hysteresisC);
+        if (!FanCurvePolicy.Validate(profileId, dto, out var validationError))
         {
-            return $"Boost threshold must be {FanProfile.MinThresholdC}–{FanProfile.MaxThresholdC} °C.";
+            return validationError;
         }
 
-        if (thresholdC == current)
-        {
-            return null;
-        }
-
-        var error = Error(await _session.CommandAsync(new SetThresholdMessage(profileId, thresholdC), cancellationToken)
+        var error = Error(await _session.CommandAsync(new SetCurveMessage(profileId, dto), cancellationToken)
             .ConfigureAwait(false));
         if (error is null)
         {
-            _thresholds[profileId] = thresholdC;
+            _curves[profileId] = FanCurvePolicy.Clone(dto);
+            ThresholdsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         return error;
@@ -121,25 +132,52 @@ public sealed class ServiceFanBackend : IFanBackend
     public Task<IReadOnlyList<FanProfile>> GetProfilesAsync(CancellationToken cancellationToken = default)
     {
         var list = FanProfile.CreateDefaults()
-            .Select(p => p.WithThreshold(_thresholds.TryGetValue(p.Id, out var t) ? t : p.ThresholdC))
+            .Select(p => _curves.TryGetValue(p.Id, out var dto) ? p.WithCurve(dto) : p)
             .ToList();
         return Task.FromResult<IReadOnlyList<FanProfile>>(list);
     }
 
     private void OnStatus(StatusMessage status)
     {
-        // Keep the cached thresholds authoritative for the editor even while disconnected.
-        if (status.Thresholds is { Count: >= 0 } thresholds)
+        var curvesChanged = false;
+        if (status.Curves is { Count: > 0 } curves)
         {
-            foreach (var (id, value) in thresholds)
+            foreach (var (id, dto) in curves)
             {
-                _thresholds[id] = value;
+                if (!_curves.TryGetValue(id, out var existing) || !CurvesEqual(existing, dto))
+                {
+                    _curves[id] = FanCurvePolicy.Clone(dto);
+                    curvesChanged = true;
+                }
             }
         }
 
         var snapshot = Map(status);
         _latest = snapshot;
         TelemetryUpdated?.Invoke(this, snapshot);
+        if (curvesChanged)
+        {
+            ThresholdsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private static bool CurvesEqual(FanCurveDto a, FanCurveDto b)
+    {
+        if (a.HysteresisC != b.HysteresisC || a.Points.Count != b.Points.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Points.Count; i++)
+        {
+            if (Math.Abs(a.Points[i].TempC - b.Points[i].TempC) > 0.05 ||
+                Math.Abs(a.Points[i].Percent - b.Points[i].Percent) > 0.05)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private TelemetrySnapshot Map(StatusMessage s)
@@ -155,12 +193,12 @@ public sealed class ServiceFanBackend : IFanBackend
         {
             "bios" => ControlOwner.Bios,
             "thinkfan" => ControlOwner.ThinkFan,
-            "unconfirmed" or "external" => ControlOwner.Unknown,
-            _ => s.Mode == "bios" ? ControlOwner.Bios : ControlOwner.Unknown,
+            "unconfirmed" or "external" => s.TelemetryValid ? ControlOwner.External : ControlOwner.Unknown,
+            _ => s.Mode == "bios" && s.TelemetryValid ? ControlOwner.Bios : ControlOwner.Unknown,
         };
 
-        // A service-reported notice with firmware back in charge is a safety stop, not a user BIOS choice.
-        if (owner == ControlOwner.Bios && s.Mode != "bios" && !string.IsNullOrEmpty(s.Notice))
+        // A service-reported fault/safety notice with firmware back in charge is a safety stop, not a user BIOS choice.
+        if (owner == ControlOwner.Bios && IsRealNotice(s.Notice))
         {
             owner = ControlOwner.Failsafe;
         }
@@ -172,20 +210,31 @@ public sealed class ServiceFanBackend : IFanBackend
             _ => "Balanced",
         };
 
+        var activeThreshold = _curves.TryGetValue(s.Profile, out var curve)
+            ? curve.Points.FirstOrDefault(p => FanCurvePolicy.PercentToEcLevel(p.Percent) >= 5) is { } pt
+                ? (int)Math.Round(pt.TempC)
+                : s.ThresholdC
+            : s.ThresholdC;
+
         return new TelemetrySnapshot(
             DateTimeOffset.Now,
             s.CpuC,
             s.HottestC,
             Math.Max(0, s.Rpm),
-            s.FanLevel is 2 or 5 ? s.FanLevel : 0,
+            FanLevels.IsSupported(s.FanLevel) ? s.FanLevel : 0,
             mode,
             owner,
+            s.Profile,
             profileName,
-            s.ThresholdC ?? (_thresholds.TryGetValue(s.Profile, out var t) ? t : null),
+            activeThreshold,
             s.TelemetryValid,
             s.WritesEnabled,
-            s.Notice);
+            IsRealNotice(s.Notice) ? s.Notice : null);
     }
+
+    private static bool IsRealNotice(string? notice) =>
+        !string.IsNullOrWhiteSpace(notice) &&
+        !string.Equals(notice, "BIOS requested", StringComparison.OrdinalIgnoreCase);
 
     private static string? Error(ErrorMessage? error) => error is null ? null : $"{error.Message}";
 

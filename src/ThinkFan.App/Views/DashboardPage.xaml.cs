@@ -11,16 +11,30 @@ public sealed partial class DashboardPage : Page
 {
     private DashboardViewModel? _vm;
     private readonly Border[] _pips = [];
+    private readonly (Button Button, int Level)[] _manualButtons = [];
     private double _peakTemp = double.NaN;
 
     public DashboardPage()
     {
         InitializeComponent();
 
-        _pips = [Pip0, Pip1];
+        _pips = [Pip0, Pip1, Pip2, Pip3, Pip4, Pip5, Pip6];
+        _manualButtons =
+        [
+            (ManualBtn0, 0),
+            (ManualBtn1, 1),
+            (ManualBtn2, 2),
+            (ManualBtn3, 3),
+            (ManualBtn4, 4),
+            (ManualBtn5, 5),
+            (ManualBtn6, 6),
+            (ManualBtn7, 7),
+            (ManualBtnDisengaged, FanLevels.Disengaged),
+        ];
 
         ModeSelector.ModeChanged += OnModeChanged;
         Loaded += OnPageLoaded;
+        QuickProfileList.Loaded += (_, _) => UpdateQuickProfileHighlights();
     }
 
     public DashboardViewModel? ViewModel => _vm;
@@ -37,6 +51,7 @@ public sealed partial class DashboardPage : Page
             _vm.SampleAppended += OnSampleAppended;
             _vm.PropertyChanged += OnVmPropertyChanged;
             _vm.ProfilesChanged += OnProfilesChanged;
+            _vm.Backend.ConnectionChanged += OnBackendConnectionChanged;
 
             Chart.Attach(_vm.History);
             QuickProfileList.ItemsSource = _vm.QuickProfiles;
@@ -48,6 +63,7 @@ public sealed partial class DashboardPage : Page
             UpdateBanner();
             UpdateStatusText();
             UpdateActiveProfileLabel();
+            UpdateQuickProfileHighlights();
         }
     }
 
@@ -59,13 +75,22 @@ public sealed partial class DashboardPage : Page
             _vm.SampleAppended -= OnSampleAppended;
             _vm.PropertyChanged -= OnVmPropertyChanged;
             _vm.ProfilesChanged -= OnProfilesChanged;
+            _vm.Backend.ConnectionChanged -= OnBackendConnectionChanged;
         }
     }
+
+    private void OnBackendConnectionChanged(object? sender, EventArgs e) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            UpdateBanner();
+            ApplyModeVisuals();
+        });
 
     private void OnPageLoaded(object sender, RoutedEventArgs e)
     {
         Chart.Redraw();
         UpdateCpuBar(_vm?.CpuTempC);
+        UpdateQuickProfileHighlights();
     }
 
     private void OnSampleAppended(object? sender, EventArgs e)
@@ -89,6 +114,7 @@ public sealed partial class DashboardPage : Page
         }
 
         _vm.LoadProfiles(await _vm.Backend.GetProfilesAsync());
+        UpdateQuickProfileHighlights();
     }
 
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -106,6 +132,7 @@ public sealed partial class DashboardPage : Page
 
             case nameof(DashboardViewModel.FanLevel):
                 UpdatePips(_vm.FanLevel);
+                ApplyModeVisuals();
                 break;
 
             case nameof(DashboardViewModel.Mode):
@@ -126,7 +153,9 @@ public sealed partial class DashboardPage : Page
                 break;
 
             case nameof(DashboardViewModel.ActiveProfileName):
+            case nameof(DashboardViewModel.ActiveProfileId):
                 UpdateActiveProfileLabel();
+                UpdateQuickProfileHighlights();
                 break;
         }
     }
@@ -139,8 +168,8 @@ public sealed partial class DashboardPage : Page
             return;
         }
 
-        // Bar spans 30..85 °C across the track width (85 is the service hand-back point).
-        var fraction = Math.Clamp((temp - 30) / 55.0, 0.02, 1.0);
+        // Bar spans 30..100 °C across the track width (100 is the emergency hand-back point).
+        var fraction = Math.Clamp((temp - 30) / 70.0, 0.02, 1.0);
         var track = CpuBarTrack.ActualWidth;
         if (track > 0)
         {
@@ -156,22 +185,22 @@ public sealed partial class DashboardPage : Page
         CpuTempBar.Background = (Brush)Application.Current.Resources[
             temp switch
             {
-                >= 80 => "TfHotBrush",
-                >= 68 => "TfWarmBrush",
+                >= 90 => "TfHotBrush",
+                >= 75 => "TfWarmBrush",
                 _ => "TfCoolBrush",
             }];
     }
 
     private void UpdatePips(int level)
     {
-        var activeBrush = (Brush)Application.Current.Resources["TfAccentBrush"];
+        var activeBrush = (Brush)Application.Current.Resources[
+            level == FanLevels.Disengaged ? "TfHotBrush" : "TfAccentBrush"];
         var idleBrush = (Brush)Application.Current.Resources["TfCardBackgroundBrush"];
-        var filled = level switch
-        {
-            >= FanLevels.High => 2,
-            >= FanLevels.Low => 1,
-            _ => 0,
-        };
+        var filled = _vm?.TelemetryValid != true || _vm.Owner == ControlOwner.Bios
+            ? 0
+            : level == FanLevels.Disengaged
+                ? _pips.Length
+                : Math.Clamp(level, 0, _pips.Length);
 
         for (var i = 0; i < _pips.Length; i++)
         {
@@ -187,7 +216,7 @@ public sealed partial class DashboardPage : Page
         }
 
         var message = _vm.Backend.ConnectionError;
-        LinkBanner.Visibility = message is not null && !_vm.TelemetryValid ? Visibility.Visible : Visibility.Collapsed;
+        LinkBanner.Visibility = !string.IsNullOrEmpty(message) ? Visibility.Visible : Visibility.Collapsed;
         LinkBannerText.Text = message ?? string.Empty;
     }
 
@@ -196,6 +225,30 @@ public sealed partial class DashboardPage : Page
     private void UpdateActiveProfileLabel() =>
         ActiveProfileLabel.Text = _vm?.ActiveProfileName is null or "—" ? string.Empty : $"active: {_vm.ActiveProfileName}";
 
+    private void UpdateQuickProfileHighlights()
+    {
+        if (_vm is null || QuickProfileList.ItemsPanelRoot is not Panel panel)
+        {
+            return;
+        }
+
+        var activeBg = (Brush)Application.Current.Resources["TfAccentSoftBrush"];
+        var activeStroke = (Brush)Application.Current.Resources["TfAccentBrush"];
+        var idleBg = (Brush)Application.Current.Resources["TfCardBackgroundBrush"];
+        var idleStroke = (Brush)Application.Current.Resources["TfCardStrokeBrush"];
+
+        foreach (var child in panel.Children)
+        {
+            if (VisualTreeHelper.GetChildrenCount(child) > 0 &&
+                VisualTreeHelper.GetChild(child, 0) is Button { Tag: string id } button)
+            {
+                var active = string.Equals(id, _vm.ActiveProfileId, StringComparison.OrdinalIgnoreCase);
+                button.Background = active ? activeBg : idleBg;
+                button.BorderBrush = active ? activeStroke : idleStroke;
+            }
+        }
+    }
+
     private void ApplyModeVisuals()
     {
         if (_vm is null)
@@ -203,15 +256,26 @@ public sealed partial class DashboardPage : Page
             return;
         }
 
-        // Manual level buttons are live only in Manual mode with writes enabled; the service
-        // only accepts levels 2 and 5.
+        ModeSelector.SetEnabled(_vm.TelemetryValid && _vm.WritesEnabled);
+
         var manual = _vm.Mode == ControlMode.Manual && _vm.WritesEnabled;
-        ManualLowButton.IsEnabled = manual;
-        ManualHighButton.IsEnabled = manual;
         ManualPanel.Opacity = _vm.WritesEnabled ? 1.0 : 0.55;
         ManualWords.Text = _vm.Mode == ControlMode.Manual
-            ? $"Manual — {_vm.FanLevelWords}"
+            ? $"Manual — {FanLevels.Describe(_vm.FanLevel)}"
             : "Switch to Manual to pick a level.";
+
+        var activeBg = (Brush)Application.Current.Resources["TfAccentSoftBrush"];
+        var activeStroke = (Brush)Application.Current.Resources["TfAccentBrush"];
+        var idleBg = (Brush)Application.Current.Resources["TfCardBackgroundBrush"];
+        var idleStroke = (Brush)Application.Current.Resources["TfCardStrokeBrush"];
+
+        foreach (var (button, level) in _manualButtons)
+        {
+            button.IsEnabled = manual;
+            var isSelected = manual && _vm.FanLevel == level;
+            button.Background = isSelected ? activeBg : idleBg;
+            button.BorderBrush = isSelected ? activeStroke : idleStroke;
+        }
     }
 
     private async void OnModeChanged(object? sender, ControlMode mode)
@@ -222,33 +286,22 @@ public sealed partial class DashboardPage : Page
         }
 
         await _vm.SelectModeCommand.ExecuteAsync(mode.ToString());
+        ModeSelector.SetModeSilent(_vm.Mode);
         ApplyModeVisuals();
         UpdateBanner();
     }
 
-    private async void OnManualLowClick(object sender, RoutedEventArgs e)
+    private async void OnManualLevelClick(object sender, RoutedEventArgs e)
     {
-        if (_vm is null)
+        if (_vm is null || sender is not Button { Tag: string rawTag } || !int.TryParse(rawTag, out var level))
         {
             return;
         }
 
-        _vm.ManualLevel = FanLevels.Low;
+        _vm.ManualLevel = level;
         await _vm.CommitManualLevelCommand.ExecuteAsync(null);
         ApplyModeVisuals();
-        UpdateStatusText();
-    }
-
-    private async void OnManualHighClick(object sender, RoutedEventArgs e)
-    {
-        if (_vm is null)
-        {
-            return;
-        }
-
-        _vm.ManualLevel = FanLevels.High;
-        await _vm.CommitManualLevelCommand.ExecuteAsync(null);
-        ApplyModeVisuals();
+        UpdatePips(_vm.FanLevel);
         UpdateStatusText();
     }
 

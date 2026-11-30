@@ -10,6 +10,7 @@ namespace ThinkFan.Ipc;
 [JsonDerivedType(typeof(SetLevelMessage), "setLevel")]
 [JsonDerivedType(typeof(SetProfileMessage), "setProfile")]
 [JsonDerivedType(typeof(SetThresholdMessage), "setThreshold")]
+[JsonDerivedType(typeof(SetCurveMessage), "setCurve")]
 [JsonDerivedType(typeof(HeartbeatMessage), "heartbeat")]
 [JsonDerivedType(typeof(AckMessage), "ack")]
 [JsonDerivedType(typeof(ErrorMessage), "error")]
@@ -25,7 +26,8 @@ public sealed record HelloMessage(string Client, int ProtocolVersion = 1) : IpcM
 public sealed record StatusMessage(string Mode, int FanLevel, int Rpm, IReadOnlyList<double> Temps, string FanController,
     string Profile = "balanced", bool TelemetryValid = false, bool CanTakeControl = false, bool WritesEnabled = false,
     string? Notice = null, int? CpuC = null, int? HottestC = null,
-    IReadOnlyDictionary<string, int>? Thresholds = null, int? ThresholdC = null) : IpcMessage;
+    IReadOnlyDictionary<string, int>? Thresholds = null, int? ThresholdC = null,
+    IReadOnlyDictionary<string, FanCurveDto>? Curves = null, FanCurveDto? ActiveCurve = null) : IpcMessage;
 public enum FanMode { Bios, Smart, Manual }
 public sealed record SetModeMessage(FanMode Mode) : IpcMessage;
 public sealed record SetLevelMessage(int Level) : IpcMessage;
@@ -33,6 +35,9 @@ public sealed record SetProfileMessage(string Profile) : IpcMessage;
 
 /// <summary>Change the boost threshold of a built-in Smart profile. Validated against <see cref="BoostThresholdPolicy"/>.</summary>
 public sealed record SetThresholdMessage(string Profile, int ThresholdC) : IpcMessage;
+
+/// <summary>Update the multi-point % fan curve and hysteresis for a built-in Smart profile.</summary>
+public sealed record SetCurveMessage(string Profile, FanCurveDto Curve) : IpcMessage;
 
 public sealed record HeartbeatMessage(long Timestamp) : IpcMessage;
 public sealed record AckMessage(string? RequestId = null) : IpcMessage;

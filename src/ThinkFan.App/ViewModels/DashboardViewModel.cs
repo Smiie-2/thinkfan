@@ -34,6 +34,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         _backend = backend;
         _ui = ui;
         _backend.TelemetryUpdated += OnTelemetry;
+        _backend.ConnectionChanged += OnConnectionChanged;
         History.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HistoryVersion));
     }
 
@@ -105,10 +106,10 @@ public sealed partial class DashboardViewModel : ObservableObject
     /// <summary>Failsafe threshold as enforced by the service; not editable.</summary>
     public double FailsafeThresholdC => FanSafety.ThresholdC;
 
-    /// <summary>Threshold text for the failsafe card, e.g. "Firmware at 85 °C".</summary>
+    /// <summary>Threshold text for the failsafe card, e.g. "Firmware at 100 °C".</summary>
     public string FailsafeShortLabel => FanSafety.Description;
 
-    /// <summary>Threshold chip in Settings, e.g. "85 °C".</summary>
+    /// <summary>Threshold chip in Settings, e.g. "100 °C".</summary>
     public string FailsafeThresholdLabel => FanSafety.ThresholdLabel;
 
     /// <summary>Selected manual level; only 2 or 5 exist.</summary>
@@ -132,16 +133,13 @@ public sealed partial class DashboardViewModel : ObservableObject
         ? "Level —"
         : Owner == ControlOwner.Bios
             ? "Firmware auto"
-            : FanLevel is FanLevels.Low or FanLevels.High ? $"Level {FanLevel}" : "Level —";
+            : FanLevels.IsSupported(FanLevel) ? FanLevels.DisplayLabel(FanLevel) : "Level —";
 
     public string FanLevelWords => !TelemetryValid
         ? "No live reading"
         : Owner == ControlOwner.Bios
             ? "0x80"
-            : FanLevel is FanLevels.Low or FanLevels.High ? FanLevels.Describe(FanLevel) is var d
-                ? d.Split('·')[^1].Trim()
-                : "—"
-            : "—";
+            : FanLevels.IsSupported(FanLevel) ? FanLevels.WordFor(FanLevel) : "—";
 
     public string ManualLevelWords => FanLevels.Describe(ManualLevel);
 
@@ -150,6 +148,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         ControlOwner.Bios => "Firmware in control",
         ControlOwner.ThinkFan => "ThinkFan in control",
         ControlOwner.Failsafe => "Safety stop",
+        ControlOwner.External => "External / unconfirmed",
         _ => "No telemetry",
     };
 
@@ -170,6 +169,32 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     public bool HasStatusMessage => !string.IsNullOrEmpty(StatusMessage);
 
+    private void OnConnectionChanged(object? sender, EventArgs e)
+    {
+        if (_backend.IsConnected)
+        {
+            return;
+        }
+
+        _ui.Post(() =>
+        {
+            if (_backend.IsConnected)
+            {
+                return;
+            }
+
+            CpuTempC = null;
+            HottestC = null;
+            FanRpm = 0;
+            FanLevel = 0;
+            Mode = ControlMode.Bios;
+            Owner = ControlOwner.Unknown;
+            TelemetryValid = false;
+            WritesEnabled = false;
+            ServiceNotice = _backend.ConnectionError;
+        });
+    }
+
     private void OnTelemetry(object? sender, TelemetrySnapshot s)
     {
         // Backends raise this from their own polling thread; marshal to the UI thread before
@@ -182,6 +207,7 @@ public sealed partial class DashboardViewModel : ObservableObject
             FanLevel = s.FanLevel;
             Mode = s.Mode;
             Owner = s.Owner;
+            ActiveProfileId = s.ActiveProfileId;
             ActiveProfileName = s.ActiveProfileName;
             TelemetryValid = s.TelemetryValid;
             WritesEnabled = s.WritesEnabled;
@@ -241,7 +267,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         {
             ControlMode.Bios => "Handed the fan back to the firmware.",
             ControlMode.Smart => $"Smart — {ActiveProfileName} curve.",
-            _ => $"Manual — fixed at level {FanLevels.Low} or {FanLevels.High}." ,
+            _ => $"Manual — {FanLevels.Describe(FanLevel)}.",
         };
     }
 
@@ -262,7 +288,12 @@ public sealed partial class DashboardViewModel : ObservableObject
 
         ActiveProfileId = profile.Id;
         ActiveProfileName = profile.Name;
-        StatusMessage = $"{profile.Name} profile selected.";
+        StatusMessage = Mode switch
+        {
+            ControlMode.Smart => $"{profile.Name} active ({profile.PointsLabel}).",
+            ControlMode.Manual => $"{profile.Name} selected for Smart mode (fan remains in Manual).",
+            _ => $"{profile.Name} selected for Smart mode (firmware remains in control).",
+        };
         ProfilesChanged?.Invoke(this, EventArgs.Empty);
     }
 

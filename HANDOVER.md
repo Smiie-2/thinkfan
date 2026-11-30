@@ -1,29 +1,42 @@
 # ThinkFan handover — live WinUI dashboard
 
-Development was paused at the owner's request. This branch is a checkpoint, not a production release or proof of a successful install on the ThinkPad.
+This branch (`feat/live-winui`) holds the completed live WinUI 3 dashboard and Windows service package (`0.4.0`), verified against the isolated `ThinkFan.Fixture` simulated EC on the build host. Acceptance on the actual ThinkPad E14 Gen 6 (`21M7CTO1WW`, BIOS `R2JET48W(1.25 )`) is still required before production use.
 
 ## Where to start
 
-- `feat/live-winui`: latest work, based on `a7ce97a`. The original WinUI 3 dashboard (`src/ThinkFan.App`) is connected to the Windows service over named-pipe IPC (`src/ThinkFan.Ipc`, `src/ThinkFan.Service`). Start here to finish the dashboard. The Windows-only packaging scripts and prerequisites are in `release/`.
-- `feat/real-service`: 0.3.0 service and interim WinForms desktop app. `42855f5` passed a Release build and 133 tests, including an isolated Windows named-pipe run with a simulated EC. `a7ce97a` corrects `Install.ps1` and `Uninstall.ps1`: .NET's `IsInRole('Administrator')` picked the string overload and returned false for an elevated token. The enum overload was verified against the Administrators SID in Windows PowerShell. The corrected ZIP was built and archive-checked; successful installation on the laptop has not been confirmed.
-- `feat/write-test`: `31d39a5`, guarded one-shot hardware validation. `feat/service` holds the initial service and read-only probe. `feat/mvp` holds the original simulator-based dashboard. `main` is the original spec; no feature branch has been merged into it.
+- `feat/live-winui`: latest work, based on `a7ce97a`. The WinUI 3 dashboard (`src/ThinkFan.App`) is connected to the Windows service over named-pipe IPC (`src/ThinkFan.Ipc`, `src/ThinkFan.Service`). Packaging scripts and prerequisites are in `release/`.
+- `feat/real-service`: 0.3.0 service and interim WinForms desktop app (`a7ce97a` fixed `Install.ps1` / `Uninstall.ps1` elevation detection).
+- `feat/write-test`: `31d39a5`, guarded one-shot hardware validation. `feat/service`: initial service and read-only probe. `feat/mvp`: original simulator-based dashboard. `main`: original spec; no feature branch has been merged into it.
 
 ## Hardware evidence and established limits
 
 - Target: ThinkPad E14 Gen 6, `21M7CTO1WW`, BIOS `R2JET48W(1.25 )`. Signed `LpcACPIEC.bin` / `ACPI_EC_TYPE2` worked through existing PawnIO; Type1 was refused. Do not install another driver, relax the machine check, or run hardware commands on the development desktop.
-- Laptop write test: BIOS Auto began at 3000 RPM; level 2 read back correctly and settled at 2800 RPM; level 5 read back correctly and settled at 3700 RPM. BIOS Auto (`0x80`) read back correctly and returned to 2700 RPM. The one-shot test's 70 °C preflight is not a production startup limit. Do not run TPFanControl alongside ThinkFan.
-- Preserve the named-pipe ACL, trusted dependency paths, protected install folder, telemetry gating, bounded levels 2/5, BIOS fallback, and no automatic mode takeover. Hard-kill/power-loss recovery is not guaranteed.
+- Prior laptop write test verified levels `2` (~2800 RPM), `5` (~3700 RPM), and BIOS Auto (`0x80`, ~2700 RPM). In this branch the service allowlist is expanded to `0–7` and Disengaged (`0x40 = 64`), plus `0x80` reserved for BIOS hand-back. Test `0` (fan off) and `0x40` (disengaged max speed) carefully under observation on the laptop first. Do not run TPFanControl alongside ThinkFan.
+- Preserve the named-pipe ACL, trusted dependency paths, protected install folder, telemetry gating, `100 °C` emergency BIOS fallback, and no automatic mode takeover. Hard-kill/power-loss recovery is not guaranteed.
 
-## Live WinUI checkpoint
+## Live WinUI release build & verification
 
-The source includes the real IPC backend, a live history graph with no seeded data, disconnected state, periodic heartbeat and reconnect without takeover, BIOS/Smart/Manual modes, and a bounded boost-threshold editor. Inspect `src/ThinkFan.App/Backends/ServiceFanBackend.cs`, `src/ThinkFan.Ipc/FanServiceSession.cs`, `src/ThinkFan.Service/FanSession.cs`, and the associated IPC tests. `tests/ThinkFan.Fixture` is for isolated simulated IPC smoke tests only. Demo-only controls are intentionally marked unavailable. The WinUI entry point is `ThinkFan.App.exe`.
+- **Full EC fan levels (`0–7` + `0x40` Disengaged):**
+  - `ReleaseEcTransport` and `FanSession` permit levels `0–7`, `0x40` (`AllowFullSpeedLevel = true`, written via `FanLevel.FromRaw`), and `0x80` (BIOS hand-back). Intentional level `0` allows `0 RPM` without triggering the 5-second low-RPM stall check, while levels `> 0` still hand back to BIOS on stall and all modes hand back to BIOS at `100 °C` (emergency security fallback so quieter firmware curves do not override high fan speeds at normal warm loads).
+  - `DashboardPage` provides a `0–7` + `Disengaged · max (0x40)` Manual override grid, 7 fan-level pips, and `HistoryChart` level axis (`0`, `4`, `7`, `D`).
+- **FanControl-style multi-point `%` curve editor & backend translator:**
+  - `FanCurvePolicy` (`src/ThinkFan.Ipc/FanCurvePolicy.cs`) validates multi-point curves (`2–20` points, `20–120 °C`, `0–100 %`, `0–10 °C` downward hysteresis), interpolates piecewise linearly, and maps `0–100 %` cleanly across all 9 EC states (`0–7` and `0x40`).
+  - `CurveEditor` and `CurvesPage` render the `20–120 °C` / `0–100 %` / `L0–DIS` graph with live EC step preview, dashed live operating-point ring, `100 °C` failsafe band, click-to-add / drag / right-click-remove handles, Hysteresis `-/+` steppers, and a Selected Point bar (`Temp -/+`, `Speed -/+`, translated EC readout, `Remove`).
+- **Resolved Manual-profile observation & stability fixes:**
+  - Verified at protocol level and end-to-end in the packaged WinUI app that choosing a profile while in Manual mode preserves Manual ownership and level without handing back to firmware.
+  - `FanServiceSession` sends an initial heartbeat immediately on connect and surfaces clean startup-grace/disconnect states; `App.CreateFixtureSession()` creates a fresh client per reconnect; `ServiceFanBackend` and ViewModels marshal all updates to the UI thread, surface real safety notices while ignoring `"BIOS requested"`, sync curve saves across Dashboard/Curves/Profiles, and dispose the pipe on window close.
+  - **All-in-one self-contained native Windows installer (`release/ThinkFan.iss` + `release/BuildInstaller.py` + `InstallConfigurator`):**
+    - `ThinkFan-E14Gen6-0.4.0-Setup.exe` (`Inno Setup 6.7.3`) bundles self-contained `ThinkFan.App` (`.NET 10` + Windows App Runtime `1.8` via `WindowsAppSDKSelfContained=true`), self-contained `ThinkFan.Service`, official pinned signed `LpcACPIEC.bin` (`0.2.12`, SHA-256 `c38fd116e7aff4d1fdb0a494e296be0a6708e5a22fc72f14587442fb7f8f7906`), and official signed `PawnIO_setup.exe` (`2.2.0.0`, `WinVerifyTrust` + SHA-256 `1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032`).
+    - On the target ThinkPad E14 Gen 6, Setup silently installs PawnIO if absent, runs `ThinkFan.Service.exe --configure-install <live|readonly>` (staging `PawnIOLib.dll`, verifying `LpcACPIEC.bin`, locking `Program Files\ThinkFan` ACLs, writing `client.sid` & `control.mode`), registers and starts `ThinkFan` (`start= auto`), verifies IPC + BIOS (`0x80`) via `ThinkFan.App.exe --check` as the interactive user, and supports clean uninstall from Windows Settings.
+- **Build & test results:**
+  - `dotnet build src/ThinkFan.App/ThinkFan.App.csproj -c Release -r win-x64 -warnaserror`: `0` warnings, `0` errors.
+  - `dotnet build ThinkFan.sln -c Release -warnaserror`: `0` warnings, `0` errors.
+  - `dotnet test ThinkFan.sln -c Release --no-build`: `168/168` passed (`99` Core, `20` IPC, `3` Probe, `46` Service), `0` skipped.
+  - Installer artifact: `artifacts/ThinkFan-E14Gen6-0.4.0-Setup.exe` (`65,753,171` bytes, SHA-256 `2eb5519d35058d046d071ca414e211c8641d2f12f0e5de3ff7b0224c31602c68`).
+  - Self-contained UI smoke run (`ThinkFan.App.exe` from the staged self-contained payload + `ThinkFan.Fixture`) passed `--check` exit `2`, live BIOS (`34 °C`, `0x80`), Manual `0` (6s without stall), Manual `3` (`2,152 RPM`), Manual `Disengaged (0x40)`, Manual-mode profile selection (`active: Performance`), curve edit save + Smart `Level 4` (`3,787 RPM`) translation, verified `BIOS` hand-back (`0x80`), disconnect degradation, and reconnect without takeover.
 
-A `ThinkFan-E14Gen6-0.4.0-win-x64.zip` candidate existed at the pause and passed ZIP integrity verification. It is not an approved release. SHA-256: `a5b2cebeb12fa32cad584e1a235df73aae7fe903495d332eb66d8d0c119f016e`. The package's README describes a fixture-based UI smoke; treat that as build-side evidence, not laptop acceptance. Before shipping, tie a fresh package and test results to the pushed source.
+## Laptop acceptance steps
 
-**Open issue from the interrupted smoke test:** The worker reported live telemetry, mode changes, and BIOS hand-back on the simulated fixture, but choosing a profile while in Manual appeared to return control to firmware. This is an unconfirmed observation, not a diagnosis. Reproduce at the protocol level and compare the profile, requested mode, actual ownership, and any safety reason before changing behavior.
-
-## Resume and verify
-
-1. Check out `feat/live-winui`. Use Windows x64 with .NET 10 SDK and Windows App SDK 1.8 tooling. From the repo root run `dotnet test ThinkFan.sln -c Release` and `dotnet build ThinkFan.sln -c Release -warnaserror`. On the previous development host the .NET 10 SDK was under `.dotnet-sdk` in the user home, rather than the default SDK on PATH.
-2. Publish with `python -I release/Package.py --dotnet <path-to-dotnet.exe>`. Validate archive, PowerShell syntax, WinUI launch and the installer health-check command against the isolated fixture before using the laptop. Check the original dashboard renders live readings and graph, mode/profile commands, threshold validation, and safe disconnect/reconnect behavior. Never start a hardware service on the build host.
-3. On the ThinkPad use the machine-wide .NET 10 Desktop Runtime x64 and Windows App Runtime 1.8 x64, existing trusted PawnIO files, and elevated **64-bit Windows PowerShell** for install. If 0.3.0 is installed, return to BIOS, close it, and uninstall before installing the next build. Then launch the app normally and confirm BIOS ownership and live readings before trying levels 2/5 and returning to BIOS. See `release/README.md` for exact prerequisites and recovery. Installation, live WinUI control, and hand-back from the complete application still need acceptance on the laptop.
+1. Close any other fan utility (TPFanControl, FanControl, etc.). Download and run **`ThinkFan-E14Gen6-0.4.0-Setup.exe`** on the ThinkPad E14 Gen 6 (`21M7CTO1WW`, BIOS `R2JET48W(1.25 )`). No separate .NET, Windows App Runtime, or PawnIO install is needed. If `0.3.0` was previously installed manually, return to BIOS and uninstall it first.
+2. Allow UAC elevation for Setup (keep **Read-only monitoring mode** unchecked for fan control). Setup installs PawnIO if missing, starts `ThinkFan`, and runs `--check` automatically before finishing.
+3. Launch **ThinkFan** from the Start Menu **without elevation**, confirm `Firmware in control` (`0x80`) and live temperatures, test Manual levels (`2`, `5`, then `1–7` / `0` / `0x40` under observation), test `%` curve edits in Smart mode, and confirm clean return to `BIOS` (`0x80`) before closing. See `release/README.md` for full safety and uninstall instructions.

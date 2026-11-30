@@ -28,21 +28,25 @@ public interface IFanBackend : IAsyncDisposable
     /// <summary>Fires when the link state or last error changes.</summary>
     event EventHandler? ConnectionChanged;
 
+    /// <summary>Fires when any profile curve or threshold changes (on connect, reconnect, or save).</summary>
+    event EventHandler? ThresholdsChanged;
+
     /// <summary>The most recent snapshot, or null before the first poll.</summary>
     TelemetrySnapshot? Latest { get; }
 
     /// <summary>Select BIOS / Smart / Manual. Returns the service's error message, or null on success.</summary>
     Task<string?> SetModeAsync(ControlMode mode, CancellationToken cancellationToken = default);
 
-    /// <summary>Fix the fan at level 2 or 5 (implies <see cref="ControlMode.Manual"/>).</summary>
+    /// <summary>Fix the fan at level 0–7 or Disengaged (0x40) (implies <see cref="ControlMode.Manual"/>).</summary>
     Task<string?> SetManualLevelAsync(int level, CancellationToken cancellationToken = default);
 
-    /// <summary>Activate a built-in profile by id; the service follows its threshold in Smart mode.</summary>
+    /// <summary>Activate a built-in profile by id; the service follows its curve in Smart mode.</summary>
     Task<string?> ActivateProfileAsync(string profileId, CancellationToken cancellationToken = default);
 
-    /// <summary>Change a built-in profile's boost threshold in °C through validated IPC.</summary>
-    Task<string?> SetThresholdAsync(string profileId, int thresholdC, CancellationToken cancellationToken = default);
+    /// <summary>Save a built-in profile's multi-point % curve and hysteresis through validated IPC.</summary>
+    Task<string?> SetCurveAsync(string profileId, IReadOnlyList<CurvePoint> points, int hysteresisC,
+        CancellationToken cancellationToken = default);
 
-    /// <summary>List the profiles the service knows about, with their effective thresholds.</summary>
+    /// <summary>List the profiles the service knows about, with their effective curves.</summary>
     Task<IReadOnlyList<FanProfile>> GetProfilesAsync(CancellationToken cancellationToken = default);
 }

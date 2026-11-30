@@ -19,13 +19,25 @@ public sealed class NavItem(string tag, string label, string glyph)
 /// <summary>Shell view model: owns the backend, the nav list, and shared state.</summary>
 public sealed partial class ShellViewModel : ObservableObject
 {
+    private readonly IUiDispatcher _ui;
+
     public ShellViewModel(IFanBackend backend, IUiDispatcher ui)
     {
+        _ui = ui;
         Backend = backend;
         Dashboard = new DashboardViewModel(backend, ui);
         Curves = new CurvesViewModel(backend, ui);
-        Profiles = new ProfilesViewModel(backend);
-        backend.ConnectionChanged += (_, _) => OnPropertyChanged(nameof(BackendBadge));
+        Profiles = new ProfilesViewModel(backend, ui);
+        backend.ConnectionChanged += (_, _) => _ui.Post(() => OnPropertyChanged(nameof(BackendBadge)));
+        backend.ThresholdsChanged += (_, _) => _ui.Post(() => _ = SyncProfilesFromBackendAsync());
+        Curves.ThresholdSaved += (_, _) => _ui.Post(() => _ = SyncProfilesFromBackendAsync());
+    }
+
+    private async Task SyncProfilesFromBackendAsync()
+    {
+        var profiles = await Backend.GetProfilesAsync().ConfigureAwait(true);
+        Dashboard.LoadProfiles(profiles);
+        await Profiles.RefreshAsync().ConfigureAwait(true);
     }
 
     public IFanBackend Backend { get; }

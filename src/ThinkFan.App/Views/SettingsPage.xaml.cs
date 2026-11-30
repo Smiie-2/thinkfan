@@ -32,13 +32,25 @@ public sealed partial class SettingsPage : Page
         {
             _shell = shell;
             ViewModel = shell.Dashboard;
-            shell.Backend.ConnectionChanged += OnConnectionChanged;
+            shell.Backend.ConnectionChanged += OnBackendUpdated;
+            shell.Backend.TelemetryUpdated += OnTelemetryUpdated;
             UpdateBackend();
-            Unloaded += (_, _) => shell.Backend.ConnectionChanged -= OnConnectionChanged;
         }
     }
 
-    private void OnConnectionChanged(object? sender, EventArgs e) => UpdateBackend();
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        if (_shell is not null)
+        {
+            _shell.Backend.ConnectionChanged -= OnBackendUpdated;
+            _shell.Backend.TelemetryUpdated -= OnTelemetryUpdated;
+        }
+    }
+
+    private void OnBackendUpdated(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(UpdateBackend);
+
+    private void OnTelemetryUpdated(object? sender, TelemetrySnapshot e) => DispatcherQueue.TryEnqueue(UpdateBackend);
 
     private void UpdateBackend()
     {
@@ -53,11 +65,13 @@ public sealed partial class SettingsPage : Page
             ? "Live telemetry from the local ThinkFan service"
             : backend.ConnectionError ?? "The ThinkFan service is not connected.";
 
-        WritesText.Text = backend.Latest?.WritesEnabled switch
-        {
-            true => "Enabled",
-            false => "Read-only",
-            null => "Unknown",
-        };
+        WritesText.Text = backend.IsConnected
+            ? backend.Latest?.WritesEnabled switch
+            {
+                true => "Enabled",
+                false => "Read-only",
+                null => "Unknown",
+            }
+            : "Unknown";
     }
 }

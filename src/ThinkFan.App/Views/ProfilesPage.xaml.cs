@@ -67,10 +67,10 @@ public sealed partial class ProfilesPage : Page
         DetailName.Text = profile.Name;
         DetailDescription.Text = profile.Description;
         DetailMode.Text = profile.ModeLabel;
-        DetailThreshold.Text = $"{profile.ThresholdC} °C";
-        DetailPoints.Text = "2 / 5";
+        DetailThreshold.Text = profile.HysteresisLabel;
+        DetailPoints.Text = "0–7 / 0x40";
         DetailBuiltIn.Text = "Yes";
-        DetailRange.Text = $"{FanProfile.MinThresholdC}–{FanProfile.MaxThresholdC} °C";
+        DetailRange.Text = $"{FanCurve.MinTempC:0}–{FanCurve.MaxTempC:0} °C";
         DetailCurve.ItemsSource = profile.Curve.Select(p => p.Clone()).ToList();
     }
 

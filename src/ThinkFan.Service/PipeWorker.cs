@@ -21,7 +21,7 @@ public sealed class PipeWorker(FanSession session, ServiceOptions options, Actio
                     {
                         using var read = CancellationTokenSource.CreateLinkedTokenSource(stop);
                         read.CancelAfter(options.FrameTimeout);
-                        var message = await AwaitWithWatchdog(IpcPipe.ReadMessageAsync(pipe, 4096, read.Token).AsTask(), stop);
+                        var message = await AwaitWithWatchdog(IpcPipe.ReadMessageAsync(pipe, 16384, read.Token).AsTask(), stop);
                         if (message is null || stop.IsCancellationRequested) break;
                         var response = session.Handle(message);
                         using var write = CancellationTokenSource.CreateLinkedTokenSource(stop);

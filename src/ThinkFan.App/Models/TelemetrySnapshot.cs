@@ -13,6 +13,7 @@ public sealed record TelemetrySnapshot(
     int FanLevel,
     ControlMode Mode,
     ControlOwner Owner,
+    string ActiveProfileId,
     string ActiveProfileName,
     int? BoostThresholdC,
     bool TelemetryValid,
@@ -20,7 +21,7 @@ public sealed record TelemetrySnapshot(
     string? Notice)
 {
     public static TelemetrySnapshot Offline(DateTimeOffset when, string notice) =>
-        new(when, null, null, 0, 0, ControlMode.Bios, ControlOwner.Unknown, "—", null, false, false, notice);
+        new(when, null, null, 0, 0, ControlMode.Bios, ControlOwner.Unknown, "balanced", "—", null, false, false, notice);
 
     public double CpuTempDisplayC => CpuTempC ?? 0;
 
@@ -29,6 +30,7 @@ public sealed record TelemetrySnapshot(
         ControlOwner.Bios => "Firmware in control",
         ControlOwner.ThinkFan => "ThinkFan in control",
         ControlOwner.Failsafe => "Safety stop",
+        ControlOwner.External => "External / unconfirmed",
         _ => "No telemetry",
     };
 }

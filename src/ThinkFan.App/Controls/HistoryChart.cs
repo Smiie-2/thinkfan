@@ -100,16 +100,11 @@ public sealed partial class HistoryChart : UserControl
                 TextAlignment.Right));
         }
 
-        // ---- right axis labels (fan level) ----
-        for (var lvl = 0; lvl <= 7; lvl += 1)
+        // ---- right axis labels (fan level: 0, 4, 7, Disengaged) ----
+        foreach (var (lvl, label) in new (int Lvl, string Label)[] { (0, "0"), (4, "4"), (7, "7"), (Models.FanLevels.Disengaged, "D") })
         {
-            if (lvl is not (0 or 3 or 7))
-            {
-                continue;
-            }
-
             var y = YForLevel(lvl, plotH);
-            host.Children.Add(Text(lvl.ToString(), 10, textBrush, PadLeft + plotW + 6, y - 7, 28, 14,
+            host.Children.Add(Text(label, 10, textBrush, PadLeft + plotW + 6, y - 7, 28, 14,
                 TextAlignment.Left));
         }
 
@@ -206,7 +201,7 @@ public sealed partial class HistoryChart : UserControl
                 _ => -20,
             };
 
-            host.Children.Add(Text(label, 10, textBrush, PadLeft + x + offset, PadTop + plotH + 5,
+            host.Children.Add(Text(label, 10, textBrush, x + offset, PadTop + plotH + 5,
                 width, 14, alignment));
         }
     }
@@ -305,8 +300,8 @@ public sealed partial class HistoryChart : UserControl
 
     private static double YForLevel(int level, double plotH)
     {
-        var clamped = Math.Clamp(level, 0, 7);
-        var fraction = clamped / 7.0;
+        var slot = Models.FanLevels.SlotIndex(level);
+        var fraction = slot / 8.0;
 
         // Sit the level line in the lower 45% of the plot so it doesn't fight the temp curve.
         var usable = plotH * 0.45;

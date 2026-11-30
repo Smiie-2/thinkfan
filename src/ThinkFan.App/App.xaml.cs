@@ -32,7 +32,8 @@ public partial class App : Application
             return null;
         }
 
-        var client = FanServiceClient.ForFixture(name, Program.CurrentUserSid());
-        return FanServiceSession.ForTesting(() => client, TimeSpan.FromMilliseconds(400));
+        return FanServiceSession.ForTesting(
+            () => FanServiceClient.ForFixture(name, Program.CurrentUserSid()),
+            TimeSpan.FromMilliseconds(400));
     }
 }

@@ -10,7 +10,7 @@ namespace ThinkFan.Service;
 public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<string?> detectConflict,
     Action<string>? report = null, Func<TimeSpan>? clock = null)
 {
-    public const int CriticalC = 85;
+    public const int CriticalC = 100;
     private static readonly TimeSpan MaxSampleAge = TimeSpan.FromSeconds(2);
     private FanMode _mode = FanMode.Bios;
     private string _profile = "balanced";
@@ -22,9 +22,10 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
     private int? _control, _asserted, _attempted;
     private int _restoreAttempts;
     private string? _fault, _blocking;
-    private bool _thermalBoost;
     private TimeSpan? _rpmLowSince;
     private readonly Dictionary<string, int> _thresholds = new(BoostThresholdPolicy.Defaults);
+    private readonly Dictionary<string, FanCurveDto> _curves =
+        FanCurvePolicy.Defaults.ToDictionary(k => k.Key, v => FanCurvePolicy.Clone(v.Value));
     private TimeSpan Now => clock?.Invoke() ?? TimeSpan.FromMilliseconds(Environment.TickCount64);
     private bool Pending => _asserted.HasValue || _attempted.HasValue;
     private bool HasLease => _connected && _heartbeat is { } last && Now - last < options.HeartbeatTimeout;
@@ -73,14 +74,28 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                 break;
             case SetProfileMessage:
                 return new ErrorMessage("unknown-profile", "Use Silent, Balanced, or Performance.");
-            case SetLevelMessage { Level: 2 or 5 } request:
-                _mode = FanMode.Manual; _manualLevel = request.Level; break;
+            case SetLevelMessage { Level: var lvl } when FanCurvePolicy.IsSupportedManualLevel(lvl):
+                _mode = FanMode.Manual; _manualLevel = lvl; break;
             case SetLevelMessage:
-                return new ErrorMessage("invalid-level", "Only levels 2 and 5 are supported.");
+                return new ErrorMessage("invalid-level", "Supported manual levels are 0–7 and 64 (disengaged).");
+            case SetCurveMessage request when FanCurvePolicy.Validate(request.Profile, request.Curve, out var curveError):
+                _curves[request.Profile] = FanCurvePolicy.Clone(request.Curve);
+                if (request.Curve.Points.FirstOrDefault(p => FanCurvePolicy.PercentToEcLevel(p.Percent) >= 5) is { } boostPt)
+                {
+                    _thresholds[request.Profile] = Math.Clamp((int)Math.Round(boostPt.TempC),
+                        BoostThresholdPolicy.MinC, BoostThresholdPolicy.MaxC);
+                }
+                if (_mode != FanMode.Smart || request.Profile != _profile) return new AckMessage();
+                break;
+            case SetCurveMessage request:
+                FanCurvePolicy.Validate(request.Profile, request.Curve, out var err);
+                return new ErrorMessage("invalid-curve", err ?? "Invalid fan curve.");
             case SetThresholdMessage request when BoostThresholdPolicy.IsValid(request.Profile, request.ThresholdC):
                 _thresholds[request.Profile] = request.ThresholdC;
+                _curves[request.Profile] = new FanCurveDto(
+                    [new(30, 25), new(request.ThresholdC, 63)],
+                    BoostThresholdPolicy.HysteresisC);
                 if (_mode != FanMode.Smart || request.Profile != _profile) return new AckMessage();
-                _thermalBoost = false; // re-evaluate against the new threshold immediately
                 break;
             case SetThresholdMessage:
                 return new ErrorMessage("invalid-threshold",
@@ -111,12 +126,15 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
             null => "unknown",
             _ => "external",
         };
+        var activeCurve = _curves.GetValueOrDefault(_profile, FanCurvePolicy.Defaults[_profile]);
+        var curvesCopy = _curves.ToDictionary(k => k.Key, v => FanCurvePolicy.Clone(v.Value));
         return new(_mode.ToString().ToLowerInvariant(), _control ?? -1, sample?.FanRpm ?? -1,
             sample?.Temperatures.Where(t => t.IsValid).Select(t => (double)t.Celsius!.Value).ToArray() ?? [], owner,
             _profile, sample is not null, options.EnableWrites && _blocking is null && sample is not null &&
                 (owner == "bios" || owner == "thinkfan") && sample.MaxTemperature < CriticalC,
             options.EnableWrites, _blocking ?? _fault, sample?.CpuTemperature, sample?.MaxTemperature,
-            new Dictionary<string, int>(_thresholds), _thresholds.GetValueOrDefault(_profile, BoostThresholdPolicy.Defaults[_profile]));
+            new Dictionary<string, int>(_thresholds), _thresholds.GetValueOrDefault(_profile, BoostThresholdPolicy.Defaults[_profile]),
+            curvesCopy, FanCurvePolicy.Clone(activeCurve));
     }
 
     public void Maintain()
@@ -166,7 +184,7 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                     _blocking = $"EC temperature reached {CriticalC} °C. Firmware cooling takes over.";
                     return false;
                 }
-                if (_asserted.HasValue && snapshot.FanRpm < 400)
+                if (_asserted is > 0 && snapshot.FanRpm < 400)
                 {
                     _rpmLowSince ??= Now;
                     if (Now - _rpmLowSince >= TimeSpan.FromSeconds(5))
@@ -178,10 +196,12 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                 else _rpmLowSince = null;
                 if (!HasLease || !options.EnableWrites) return false;
 
-                var threshold = _mode == FanMode.Manual ? BoostThresholdPolicy.ManualBoostC
-                    : _thresholds.GetValueOrDefault(_profile, BoostThresholdPolicy.Defaults[_profile]);
-                _thermalBoost = snapshot.MaxTemperature >= threshold - (_thermalBoost ? BoostThresholdPolicy.HysteresisC : 0);
-                var level = _thermalBoost || (_mode == FanMode.Manual && _manualLevel == 5) ? 5 : 2;
+                var level = _mode == FanMode.Manual
+                    ? _manualLevel
+                    : FanCurvePolicy.EvaluateEcLevel(
+                        _curves.GetValueOrDefault(_profile, FanCurvePolicy.Defaults[_profile]),
+                        snapshot.MaxTemperature!.Value,
+                        _asserted);
                 if (_asserted == level) return true;
                 // A process may have appeared since the sample. Any failure now leaves no new takeover.
                 _blocking = Conflict();
@@ -189,7 +209,7 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                     _blocking = "The fan byte changed during validation. No new level was written.";
                 if (_blocking is not null || !HasLease || !Valid) return false;
                 _attempted = level; // Write may have landed even if its acknowledge/read-back fails.
-                fan.SetControl(FanLevel.FromIndex(level));
+                fan.SetControl(FanLevel.FromRaw((byte)level));
                 _control = _asserted = level;
                 _attempted = null;
                 _restoreAttempts = 0;
@@ -223,7 +243,6 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
     {
         var active = _mode != FanMode.Bios || Pending;
         _mode = FanMode.Bios;
-        _thermalBoost = false;
         _rpmLowSince = null;
         if (active || !quietIfIdle)
         {

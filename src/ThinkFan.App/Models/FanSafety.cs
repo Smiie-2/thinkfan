@@ -8,9 +8,9 @@ namespace ThinkFan.App.Models;
 public static class FanSafety
 {
     /// <summary>At or above this hottest-sensor temperature the service hands the fan back to firmware.</summary>
-    public const double ThresholdC = 85.0;
+    public const double ThresholdC = 100.0;
 
-    /// <summary>Display string for the threshold, e.g. "85 °C".</summary>
+    /// <summary>Display string for the threshold, e.g. "100 °C".</summary>
     public static string ThresholdLabel => $"{ThresholdC:0} °C";
 
     /// <summary>One-line explanation used in cards and settings.</summary>

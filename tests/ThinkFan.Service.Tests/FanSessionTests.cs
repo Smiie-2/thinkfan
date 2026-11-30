@@ -42,14 +42,25 @@ public sealed class FanSessionTests
     }
 
     [Theory]
-    [InlineData(0)] [InlineData(1)] [InlineData(3)] [InlineData(4)] [InlineData(6)] [InlineData(7)]
-    [InlineData(64)] [InlineData(128)] [InlineData(-1)]
+    [InlineData(-1)] [InlineData(8)] [InlineData(9)] [InlineData(63)] [InlineData(65)] [InlineData(128)] [InlineData(255)]
     public void Does_not_accept_unproven_or_special_levels(int level)
     {
         using var rig = new Rig();
         Assert.IsType<ErrorMessage>(rig.Send(new SetLevelMessage(level)));
         Assert.Empty(rig.Transport.WriteLog);
         Assert.Throws<InvalidOperationException>(() => rig.Fan.Transport.WriteByte(EcRegisters.FanSelect, 0));
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
+    [InlineData(5)] [InlineData(6)] [InlineData(7)] [InlineData(0x40)]
+    public void Accepts_all_valid_levels_including_zero_and_disengaged(int level)
+    {
+        using var rig = new Rig();
+        Assert.IsType<AckMessage>(rig.Send(new SetLevelMessage(level)));
+        Assert.Equal("manual", rig.Session.Status().Mode);
+        Assert.Equal(level, rig.Session.Status().FanLevel);
+        Assert.Equal((byte)level, rig.Ecu.Read(EcRegisters.FanControl));
     }
 
     [Fact]
@@ -70,20 +81,74 @@ public sealed class FanSessionTests
     }
 
     [Fact]
-    public void One_shot_70C_rule_is_not_ported_manual_has_early_boost_and_critical_BIOS()
+    public void Manual_level_holds_selected_level_and_hands_back_at_critical_BIOS()
     {
         using var rig = new Rig();
         Assert.IsType<AckMessage>(rig.Send(new SetLevelMessage(2)));
         rig.Ecu.Write(EcRegisters.Temp0, 67);
         rig.Session.Maintain();
-        Assert.Equal(5, rig.Session.Status().FanLevel);
-        rig.Ecu.Write(EcRegisters.Temp0, 71);
-        rig.Session.Maintain();
-        Assert.Equal("manual", rig.Session.Status().Mode);
+        Assert.Equal(2, rig.Session.Status().FanLevel);
+        Assert.IsType<AckMessage>(rig.Send(new SetLevelMessage(0x40)));
+        Assert.Equal(0x40, rig.Session.Status().FanLevel);
         rig.Ecu.Write(EcRegisters.Temp0, 85);
         rig.Session.Maintain();
+        Assert.Equal("thinkfan", rig.Session.Status().FanController);
+        rig.Ecu.Write(EcRegisters.Temp0, 95);
+        rig.Session.Maintain();
+        Assert.Equal("thinkfan", rig.Session.Status().FanController);
+        rig.Ecu.Write(EcRegisters.Temp0, 100);
+        rig.Session.Maintain();
         Assert.Equal("bios", rig.Session.Status().FanController);
-        Assert.Equal<byte>([2, 5, 0x80], rig.Transport.WriteLog.Select(w => w.Value));
+        Assert.Equal<byte>([2, 0x40, 0x80], rig.Transport.WriteLog.Select(w => w.Value));
+    }
+
+    [Fact]
+    public void Manual_level_zero_allows_zero_rpm_without_stall_fault()
+    {
+        using var rig = new Rig();
+        Assert.IsType<AckMessage>(rig.Send(new SetLevelMessage(0)));
+        for (var i = 0; i < 4; i++)
+        {
+            rig.Now += TimeSpan.FromSeconds(2);
+            Assert.IsType<AckMessage>(rig.Send(new HeartbeatMessage(0)));
+            rig.Session.Maintain();
+        }
+        Assert.Equal("manual", rig.Session.Status().Mode);
+        Assert.Equal("thinkfan", rig.Session.Status().FanController);
+        Assert.Equal(0, rig.Session.Status().FanLevel);
+        Assert.Null(rig.Session.Status().Notice);
+    }
+
+    [Fact]
+    public void Smart_curve_translates_percent_points_across_ec_levels_with_hysteresis()
+    {
+        using var rig = new Rig();
+        var curve = new FanCurveDto(
+        [
+            new(35, 0),
+            new(50, 38),   // L3
+            new(65, 75),   // L6
+            new(75, 100),  // Disengaged (0x40)
+        ], HysteresisC: 3);
+
+        Assert.IsType<AckMessage>(rig.Send(new SetCurveMessage("balanced", curve)));
+        Assert.IsType<AckMessage>(rig.Send(new SetModeMessage(FanMode.Smart)));
+
+        rig.Ecu.Write(EcRegisters.Temp0, 34);
+        rig.Session.Maintain();
+        Assert.Equal(0, rig.Session.Status().FanLevel);
+
+        rig.Ecu.Write(EcRegisters.Temp0, 50);
+        rig.Session.Maintain();
+        Assert.Equal(3, rig.Session.Status().FanLevel);
+
+        rig.Ecu.Write(EcRegisters.Temp0, 65);
+        rig.Session.Maintain();
+        Assert.Equal(6, rig.Session.Status().FanLevel);
+
+        rig.Ecu.Write(EcRegisters.Temp0, 75);
+        rig.Session.Maintain();
+        Assert.Equal(0x40, rig.Session.Status().FanLevel);
     }
 
     [Fact]
@@ -146,6 +211,37 @@ public sealed class FanSessionTests
         Assert.Equal("bios", rig.Session.Status().FanController);
         Assert.Contains(rig.Events, e => e.Contains("verified (0x80)"));
         Assert.Equal<byte>([2, 0x80], rig.Transport.WriteLog.Select(w => w.Value));
+    }
+
+    [Fact]
+    public void Selecting_profile_in_manual_or_bios_does_not_change_mode_or_hand_back()
+    {
+        using var rig = new Rig();
+        rig.Session.Maintain();
+
+        // In BIOS mode, selecting a profile updates the stored profile without taking control.
+        Assert.IsType<AckMessage>(rig.Send(new SetProfileMessage("silent")));
+        Assert.Equal("bios", rig.Session.Status().Mode);
+        Assert.Equal("silent", rig.Session.Status().Profile);
+        Assert.Equal("bios", rig.Session.Status().FanController);
+        Assert.Empty(rig.Transport.WriteLog);
+
+        // In Manual level 2 and level 5, selecting any built-in profile keeps Manual ownership.
+        foreach (var level in new[] { 2, 5 })
+        {
+            Assert.IsType<AckMessage>(rig.Send(new SetLevelMessage(level)));
+            foreach (var profile in new[] { "silent", "balanced", "performance" })
+            {
+                Assert.IsType<AckMessage>(rig.Send(new SetProfileMessage(profile)));
+                var status = rig.Session.Status();
+                Assert.Equal("manual", status.Mode);
+                Assert.Equal("thinkfan", status.FanController);
+                Assert.Equal(level, status.FanLevel);
+                Assert.Equal(profile, status.Profile);
+                Assert.Null(status.Notice);
+                Assert.NotEqual(0x80, rig.Ecu.Read(EcRegisters.FanControl));
+            }
+        }
     }
 
     [Fact]

@@ -1,47 +1,83 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using ThinkFan.Ipc;
+
 namespace ThinkFan.App.Models;
 
-/// <summary>A single point on a display curve: at <see cref="TempC"/> and above, use <see cref="Level"/>.</summary>
-public sealed class CurvePoint
+/// <summary>
+/// A single breakpoint on a user-authored percentage fan curve: (TempC, Percent).
+/// Translated to discrete ThinkPad EC levels (0–7 or Disengaged 0x40) via <see cref="FanCurvePolicy"/>.
+/// </summary>
+public sealed class CurvePoint : ObservableObject
 {
     private double _tempC;
-    private int _level;
+    private double _percent;
 
     public CurvePoint()
     {
     }
 
-    public CurvePoint(double tempC, int level)
+    public CurvePoint(double tempC, double percent)
     {
-        _tempC = tempC;
-        _level = level;
+        _tempC = Math.Clamp(Math.Round(tempC, 1), FanCurve.MinTempC, FanCurve.MaxTempC);
+        _percent = Math.Clamp(Math.Round(percent, 1), 0.0, 100.0);
     }
 
-    /// <summary>Sensor temperature in °C.</summary>
+    /// <summary>Sensor temperature in °C (20–120).</summary>
     public double TempC
     {
         get => _tempC;
-        set => _tempC = Math.Clamp(value, FanCurve.MinTempC, FanCurve.MaxTempC);
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value, 1), FanCurve.MinTempC, FanCurve.MaxTempC);
+            if (SetProperty(ref _tempC, clamped))
+            {
+                OnPropertyChanged(nameof(TempLabel));
+            }
+        }
     }
 
-    /// <summary>Fan level 2 or 5 — the only levels this build writes.</summary>
-    public int Level
+    /// <summary>Target fan speed in percent (0–100).</summary>
+    public double Percent
     {
-        get => _level;
-        set => _level = value is FanLevels.Low or FanLevels.High ? value : FanLevels.Low;
+        get => _percent;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value, 1), 0.0, 100.0);
+            if (SetProperty(ref _percent, clamped))
+            {
+                OnPropertyChanged(nameof(PercentLabel));
+                OnPropertyChanged(nameof(EcLevel));
+                OnPropertyChanged(nameof(LevelLabel));
+                OnPropertyChanged(nameof(DetailLabel));
+            }
+        }
     }
 
-    public CurvePoint Clone() => new(_tempC, _level);
+    /// <summary>Translated ThinkPad EC level byte (0–7 or 0x40).</summary>
+    public int EcLevel => FanCurvePolicy.PercentToEcLevel(_percent);
+
+    public string TempLabel => $"{_tempC:0.#} °C";
+
+    public string PercentLabel => $"{_percent:0.#} %";
+
+    public string LevelLabel => FanLevels.ShortLabel(EcLevel);
+
+    public string DetailLabel => $"{_percent:0.#}% → {FanLevels.ShortLabel(EcLevel)}";
+
+    public CurvePoint Clone() => new(_tempC, _percent);
+
+    public CurvePointDto ToDto() => new(_tempC, _percent);
+
+    public static CurvePoint FromDto(CurvePointDto dto) => new(dto.TempC, dto.Percent);
 }
 
 /// <summary>
-/// An ordered set of curve points used by the editor to draw a profile. Because the service only
-/// writes levels 2 and 5, the only editable dimension is where the step happens — the profile's
-/// boost threshold — evaluated by <see cref="LevelAt"/>.
+/// Piecewise-linear percentage fan curve translated to EC levels 0–7 and Disengaged (0x40).
 /// </summary>
 public sealed class FanCurve
 {
-    public const double MinTempC = 30;
-    public const double MaxTempC = 110;
+    public const double MinTempC = FanCurvePolicy.MinTempC;
+    public const double MaxTempC = FanCurvePolicy.MaxTempC;
 
     private readonly List<CurvePoint> _points = [];
 
@@ -53,27 +89,9 @@ public sealed class FanCurve
         _points.AddRange(points.OrderBy(p => p.TempC));
     }
 
-    /// <summary>Step interpolation: 5 at or above the threshold, 2 below it.</summary>
-    public int LevelAt(double tempC)
-    {
-        if (_points.Count == 0)
-        {
-            return FanLevels.Low;
-        }
+    public double PercentAt(double tempC) =>
+        FanCurvePolicy.EvaluatePercent(_points.Select(p => p.ToDto()).ToArray(), tempC);
 
-        var level = _points[0].Level;
-        foreach (var p in _points)
-        {
-            if (tempC >= p.TempC)
-            {
-                level = p.Level;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        return level;
-    }
+    public int LevelAt(double tempC) =>
+        FanCurvePolicy.PercentToEcLevel(PercentAt(tempC));
 }

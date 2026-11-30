@@ -12,17 +12,23 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,4,0,14">
-            <StackPanel Spacing="1">
+        <Grid Grid.Row="0" Margin="0,4,0,14" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Spacing="1">
                 <TextBlock Text="Profiles" Style="{StaticResource TfPageTitle}" />
-                <TextBlock Text="A profile sets the temperature at which the fan boosts from level 2 to level 5."
-                           Style="{StaticResource TfPageSubtitle}" />
+                <TextBlock Text="Each profile holds a % fan curve and hysteresis, translated to EC levels 0–7 and Disengaged (0x40)."
+                           Style="{StaticResource TfPageSubtitle}" TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                         VerticalAlignment="Center">
                 <Button x:Name="ActivateButton" Content="Activate"
                         Style="{StaticResource AccentButtonStyle}"
+                        AutomationProperties.AutomationId="ActivateProfileButton"
                         Click="OnActivate" />
             </StackPanel>
         </Grid>
@@ -105,27 +111,27 @@
 
                     <Grid>
                         <TextBlock Text="Levels written" Style="{StaticResource TfLabel}" />
-                        <TextBlock x:Name="DetailPoints" Text="2 / 5"
+                        <TextBlock x:Name="DetailPoints" Text="0–7 / 0x40"
                                    HorizontalAlignment="Right" FontSize="12.5"
                                    Foreground="{ThemeResource TfTextSecondaryBrush}" />
                     </Grid>
 
                     <Grid>
-                        <TextBlock Text="Boost threshold" Style="{StaticResource TfLabel}" />
-                        <TextBlock x:Name="DetailThreshold" Text="56 °C"
+                        <TextBlock Text="Hysteresis" Style="{StaticResource TfLabel}" />
+                        <TextBlock x:Name="DetailThreshold" Text="2 °C"
                                    HorizontalAlignment="Right" FontSize="12.5" FontFamily="Consolas"
                                    Foreground="{ThemeResource TfTextSecondaryBrush}" />
                     </Grid>
 
                     <Grid>
                         <TextBlock Text="Range" Style="{StaticResource TfLabel}" />
-                        <TextBlock x:Name="DetailRange" Text="30–80 °C"
+                        <TextBlock x:Name="DetailRange" Text="20–120 °C"
                                    HorizontalAlignment="Right" FontSize="12.5" FontFamily="Consolas"
                                    Foreground="{ThemeResource TfTextSecondaryBrush}" />
                     </Grid>
 
                     <Grid>
-                        <TextBlock Text="Editable here" Style="{StaticResource TfLabel}" />
+                        <TextBlock Text="Editable in Curves" Style="{StaticResource TfLabel}" />
                         <TextBlock x:Name="DetailBuiltIn" Text="Yes"
                                    HorizontalAlignment="Right" FontSize="12.5"
                                    Foreground="{ThemeResource TfTextSecondaryBrush}" />
@@ -143,10 +149,10 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" FontSize="11.5" FontFamily="Consolas"
                                                Foreground="{ThemeResource TfTextSecondaryBrush}"
-                                               Text="{x:Bind TempC, Mode=OneWay}" />
+                                               Text="{x:Bind TempLabel}" />
                                     <TextBlock Grid.Column="1" FontSize="11.5" FontFamily="Consolas"
                                                Foreground="{ThemeResource TfAccentBrush}"
-                                               Text="{x:Bind Level, Mode=OneWay}" />
+                                               Text="{x:Bind DetailLabel}" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

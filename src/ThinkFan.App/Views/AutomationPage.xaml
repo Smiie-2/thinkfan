@@ -29,7 +29,7 @@
                 <StackPanel Spacing="12">
                     <Grid>
                         <TextBlock Text="Power source" Style="{StaticResource TfCardTitle}" />
-                        <TextBlock Text="CURRENT: AC" HorizontalAlignment="Right"
+                        <TextBlock Text="NOT IMPLEMENTED" HorizontalAlignment="Right"
                                    FontSize="10.5" FontFamily="Consolas"
                                    Foreground="{ThemeResource TfTextTertiaryBrush}" />
                     </Grid>

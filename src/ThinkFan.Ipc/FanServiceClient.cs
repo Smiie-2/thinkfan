@@ -69,7 +69,7 @@ public sealed class FanServiceClient : IDisposable
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(Deadline);
             await IpcPipe.WriteMessageAsync(pipe, request, timeout.Token);
-            return await IpcPipe.ReadMessageAsync(pipe, 4096, timeout.Token) ?? throw new EndOfStreamException();
+            return await IpcPipe.ReadMessageAsync(pipe, 16384, timeout.Token) ?? throw new EndOfStreamException();
         }
         catch { Dispose(); throw; }
     }

@@ -9,7 +9,6 @@ namespace ThinkFan.App.Views;
 public sealed partial class CurvesPage : Page
 {
     private CurvesViewModel? _vm;
-    private bool _syncingSlider;
 
     public CurvesPage()
     {
@@ -30,21 +29,19 @@ public sealed partial class CurvesPage : Page
         await _vm.RefreshAsync();
         _vm.SyncToActiveProfile(shell.Dashboard.ActiveProfileId);
 
-        Editor.LevelLocked = true;
-        Editor.MinStepTempC = _vm.MinThresholdC;
-        Editor.MaxStepTempC = _vm.MaxThresholdC;
-
         ProfileCombo.ItemsSource = _vm.Profiles;
         ProfileCombo.SelectedItem = _vm.SelectedProfile;
         PointList.ItemsSource = _vm.Points;
 
         Editor.PointsChanged += OnEditorPointsChanged;
+        Editor.SelectionChanged += OnEditorSelectionChanged;
+        Editor.PointDragging += OnEditorPointDragging;
         _vm.LiveUpdated += OnLiveUpdated;
         _vm.PropertyChanged += OnVmPropertyChanged;
 
         HintText.Text = _vm.Hint;
-        SyncSliderFromVm();
         LoadEditorPoints();
+        UpdateSelectedPointBar();
         UpdateLive();
     }
 
@@ -54,6 +51,8 @@ public sealed partial class CurvesPage : Page
         if (_vm is not null)
         {
             Editor.PointsChanged -= OnEditorPointsChanged;
+            Editor.SelectionChanged -= OnEditorSelectionChanged;
+            Editor.PointDragging -= OnEditorPointDragging;
             _vm.LiveUpdated -= OnLiveUpdated;
             _vm.PropertyChanged -= OnVmPropertyChanged;
         }
@@ -66,53 +65,64 @@ public sealed partial class CurvesPage : Page
             return;
         }
 
-        Editor.SetPoints(_vm.Points.Select(p => p.Clone()));
+        var selectedIdx = _vm.SelectedPoint is { } sel ? _vm.Points.IndexOf(sel) : 0;
         Editor.FailsafeTempC = _vm.FailsafeTempC;
-        Editor.Redraw();
-        ThresholdValue.Text = $"{_vm.ThresholdC}";
+        Editor.SetPoints(_vm.Points, selectedIdx);
+        HysteresisText.Text = _vm.HysteresisLabel;
         PointsSummary.Text = _vm.PointsSummary;
         UpdateDirtyBadge();
+        UpdateSelectedPointBar();
     }
 
-    private void SyncSliderFromVm()
+    private void UpdateSelectedPointBar()
     {
         if (_vm is null)
         {
             return;
         }
 
-        _syncingSlider = true;
-        ThresholdSlider.Value = _vm.ThresholdC;
-        _syncingSlider = false;
+        SelectedTempText.Text = _vm.SelectedTempLabel;
+        SelectedPercentText.Text = _vm.SelectedPercentLabel;
+        SelectedEcText.Text = _vm.SelectedTranslatedLabel;
+
+        var hasSel = _vm.HasSelectedPoint;
+        PointTempMinusBtn.IsEnabled = hasSel;
+        PointTempPlusBtn.IsEnabled = hasSel;
+        PointPercentMinusBtn.IsEnabled = hasSel;
+        PointPercentPlusBtn.IsEnabled = hasSel;
+        RemovePointBtn.IsEnabled = _vm.CanRemoveSelectedPoint;
     }
 
-    private void OnThresholdSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void OnEditorSelectionChanged(object? sender, int index)
     {
-        if (_syncingSlider || _vm is null)
+        _vm?.SelectPointByIndex(index);
+        UpdateSelectedPointBar();
+    }
+
+    private void OnEditorPointDragging(object? sender, (int Index, double TempC, double Percent) drag)
+    {
+        if (_vm is null || drag.Index < 0 || drag.Index >= _vm.Points.Count)
         {
             return;
         }
 
-        _vm.SetThresholdFromCanvas(e.NewValue);
-        LoadEditorPoints();
+        _vm.Points[drag.Index].TempC = drag.TempC;
+        _vm.Points[drag.Index].Percent = drag.Percent;
+        _vm.SelectPointByIndex(drag.Index);
+        UpdateSelectedPointBar();
+        UpdateLive();
     }
 
-    private void OnEditorPointsChanged(object? sender, IReadOnlyList<CurvePoint> points)
+    private void OnEditorPointsChanged(object? sender, (IReadOnlyList<CurvePoint> Points, int SelectedIndex) change)
     {
         if (_vm is null)
         {
             return;
         }
 
-        // The editor in locked mode only moves the step temperature.
-        var step = points.FirstOrDefault(p => p.Level == FanLevels.High);
-        if (step is not null)
-        {
-            _vm.SetThresholdFromCanvas(step.TempC);
-        }
-
-        SyncSliderFromVm();
+        _vm.ReplacePointsFromCanvas(change.Points, change.SelectedIndex);
         LoadEditorPoints();
+        UpdateLive();
     }
 
     private void OnLiveUpdated(object? sender, EventArgs e) => UpdateLive();
@@ -125,12 +135,13 @@ public sealed partial class CurvesPage : Page
         }
 
         LiveTemp.Text = _vm.CurrentTempC is { } c ? $"{c:0}" : "—";
-        ActualLevel.Text = _vm.CurrentLevel is 2 or 5 ? $"Level {_vm.CurrentLevel}" : "—";
+        ActualLevel.Text = FanLevels.IsSupported(_vm.CurrentLevel)
+            ? FanLevels.DisplayLabel(_vm.CurrentLevel)
+            : "—";
 
-        var high = _vm.Points.FirstOrDefault(p => p.Level == FanLevels.High);
-        if (_vm.CurrentTempC is { } t)
+        if (_vm.ControlTempC is { } t && _vm.CurrentCurvePercent is { } pct && _vm.CurrentTranslatedLevel is { } lvl)
         {
-            CurveLevel.Text = $"Level {(high is not null && t >= high.TempC ? FanLevels.High : FanLevels.Low)}";
+            CurveLevel.Text = $"{pct:0}% → {FanLevels.ShortLabel(lvl)}";
             Editor.CurrentTempC = t;
             Editor.ShowCurrentMarker = true;
         }
@@ -167,13 +178,24 @@ public sealed partial class CurvesPage : Page
                 PointsSummary.Text = _vm.PointsSummary;
                 break;
 
+            case nameof(CurvesViewModel.HysteresisC):
+            case nameof(CurvesViewModel.HysteresisLabel):
+                HysteresisText.Text = _vm.HysteresisLabel;
+                break;
+
             case nameof(CurvesViewModel.SelectedProfile):
                 ProfileCombo.SelectedItem = _vm.SelectedProfile;
                 break;
 
-            case nameof(CurvesViewModel.ThresholdC):
-                ThresholdValue.Text = $"{_vm.ThresholdC}";
-                SyncSliderFromVm();
+            case nameof(CurvesViewModel.SelectedPoint):
+            case nameof(CurvesViewModel.SelectedTempLabel):
+            case nameof(CurvesViewModel.SelectedPercentLabel):
+                UpdateSelectedPointBar();
+                break;
+
+            case nameof(CurvesViewModel.PointsVersion):
+                LoadEditorPoints();
+                UpdateLive();
                 break;
         }
     }
@@ -188,11 +210,24 @@ public sealed partial class CurvesPage : Page
         if (!ReferenceEquals(_vm.SelectedProfile, profile))
         {
             _vm.SelectedProfile = profile;
-            SyncSliderFromVm();
             LoadEditorPoints();
             UpdateLive();
         }
     }
+
+    private void OnHysteresisMinus(object sender, RoutedEventArgs e) => _vm?.AdjustHysteresis(-1);
+
+    private void OnHysteresisPlus(object sender, RoutedEventArgs e) => _vm?.AdjustHysteresis(1);
+
+    private void OnTempMinus(object sender, RoutedEventArgs e) => _vm?.AdjustSelectedTemp(-1);
+
+    private void OnTempPlus(object sender, RoutedEventArgs e) => _vm?.AdjustSelectedTemp(1);
+
+    private void OnPercentMinus(object sender, RoutedEventArgs e) => _vm?.AdjustSelectedPercent(-5);
+
+    private void OnPercentPlus(object sender, RoutedEventArgs e) => _vm?.AdjustSelectedPercent(5);
+
+    private void OnRemovePoint(object sender, RoutedEventArgs e) => _vm?.RemoveSelectedPoint();
 
     private async void OnSave(object sender, RoutedEventArgs e)
     {
@@ -214,9 +249,8 @@ public sealed partial class CurvesPage : Page
         }
 
         _vm.RevertCurveCommand.Execute(null);
-        SyncSliderFromVm();
         LoadEditorPoints();
-        HintText.Text = _vm.Hint;
+        UpdateLive();
     }
 
     private async void OnReset(object sender, RoutedEventArgs e)
@@ -227,8 +261,7 @@ public sealed partial class CurvesPage : Page
         }
 
         await _vm.ResetCurveCommand.ExecuteAsync(null);
-        SyncSliderFromVm();
         LoadEditorPoints();
-        HintText.Text = _vm.Hint;
+        UpdateLive();
     }
 }

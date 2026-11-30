@@ -56,8 +56,8 @@ $dllHash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
 Write-Host "Staging your trusted PawnIOLib.dll (SHA256 $dllHash) and pinned LpcACPIEC.bin. No driver changes."
 if (-not (Test-Path -LiteralPath (Join-Path $payload 'ThinkFan.Service.exe') -PathType Leaf) -or
     -not (Test-Path -LiteralPath (Join-Path $payload 'ThinkFan.App.exe') -PathType Leaf)) { throw 'Extract the complete release ZIP first.' }
-# WinUI 3 dashboard prerequisite: the Windows App Runtime 1.8 (framework-dependent build).
-$runtime = @(Get-AppxPackage -Name 'Microsoft.WindowsAppRuntime.1.8' -ErrorAction SilentlyContinue)
+# WinUI 3 dashboard prerequisite: the Windows App Runtime 1.8 x64 (framework-dependent build).
+$runtime = @(Get-AppxPackage -AllUsers -Name 'Microsoft.WindowsAppRuntime.1.8' -ErrorAction SilentlyContinue | Where-Object { $_.Architecture -eq 'X64' })
 if (-not $runtime) {
     throw 'Install the Windows App Runtime 1.8 (x64) first: https://aka.ms/windowsappsdk/1.8/latest/windowsappruntimeinstall-x64.exe'
 }

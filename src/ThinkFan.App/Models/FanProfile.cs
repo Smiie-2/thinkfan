@@ -1,17 +1,19 @@
-using ThinkFan.App.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
+using ThinkFan.Ipc;
 
 namespace ThinkFan.App.Models;
 
 /// <summary>
-/// A built-in fan profile. The service's write allowlist is levels {2, 5, 0x80}, so the only knob
-/// a profile actually has is its boost threshold: at or above <see cref="ThresholdC"/> °C the fan
-/// goes to level 5, below it returns to level 2 (after a 4 °C hysteresis band). This mirrors
-/// <c>ThinkFan.Ipc.BoostThresholdPolicy</c>; the service re-validates every value.
+/// A built-in fan profile backed by a multi-point % curve and downward hysteresis.
+/// The service translates the curve to ThinkPad EC levels 0–7 and Disengaged (0x40).
 /// </summary>
-public sealed class FanProfile
+public sealed class FanProfile : ObservableObject
 {
     public const int MinThresholdC = 45;
     public const int MaxThresholdC = 75;
+
+    private IReadOnlyList<CurvePoint> _curve = [];
+    private int _hysteresisC = 2;
 
     public required string Id { get; init; }
 
@@ -19,47 +21,100 @@ public sealed class FanProfile
 
     public required string Description { get; init; }
 
-    public int ThresholdC { get; set; }
+    public IReadOnlyList<CurvePoint> Curve
+    {
+        get => _curve;
+        set
+        {
+            if (SetProperty(ref _curve, value))
+            {
+                OnPropertyChanged(nameof(PointsLabel));
+                OnPropertyChanged(nameof(HysteresisLabel));
+                OnPropertyChanged(nameof(ThresholdC));
+                OnPropertyChanged(nameof(ThresholdLabel));
+            }
+        }
+    }
+
+    public int HysteresisC
+    {
+        get => _hysteresisC;
+        set
+        {
+            var clamped = Math.Clamp(value, FanCurvePolicy.MinHysteresisC, FanCurvePolicy.MaxHysteresisC);
+            if (SetProperty(ref _hysteresisC, clamped))
+            {
+                OnPropertyChanged(nameof(HysteresisLabel));
+            }
+        }
+    }
+
+    /// <summary>Representative boost temperature (first point reaching level 5+, or midpoint) for compatibility.</summary>
+    public int ThresholdC
+    {
+        get
+        {
+            var boost = _curve.FirstOrDefault(p => p.EcLevel >= FanLevels.High);
+            return boost is not null ? (int)Math.Round(boost.TempC) : 56;
+        }
+    }
 
     public string ModeLabel => "Smart";
 
-    /// <summary>"Boosts at 56 °C", for cards and the profiles list.</summary>
+    public string HysteresisLabel => $"{_hysteresisC} °C";
+
     public string ThresholdLabel => $"Boosts at {ThresholdC} °C";
 
-    /// <summary>Compact summary used in the profiles list ("level 2 → 5 at 56 °C").</summary>
-    public string PointsLabel => $"L2 → L5 at {ThresholdC} °C";
+    public string PointsLabel
+    {
+        get
+        {
+            if (_curve.Count == 0)
+            {
+                return "No points";
+            }
 
-    /// <summary>Step curve for display: level 2 from 30 °C, level 5 from the threshold onward.</summary>
-    public IReadOnlyList<CurvePoint> Curve => [new(30, FanLevels.Low), new(ThresholdC, FanLevels.High)];
+            var minLvl = _curve[0].EcLevel;
+            var maxLvl = _curve[^1].EcLevel;
+            return $"{_curve.Count} pts · {FanLevels.ShortLabel(minLvl)}–{FanLevels.ShortLabel(maxLvl)}";
+        }
+    }
 
-    public FanProfile WithThreshold(int thresholdC) => new()
+    public FanProfile WithCurve(FanCurveDto dto) => new()
     {
         Id = Id,
         Name = Name,
         Description = Description,
-        ThresholdC = Math.Clamp(thresholdC, MinThresholdC, MaxThresholdC),
+        Curve = dto.Points.Select(CurvePoint.FromDto).ToList(),
+        HysteresisC = dto.HysteresisC,
     };
 
-    /// <summary>Defaults match the service's shipped thresholds.</summary>
+    /// <summary>Defaults match the service's shipped curves.</summary>
     public static IEnumerable<FanProfile> CreateDefaults()
     {
         yield return new FanProfile
         {
-            Id = "silent", Name = "Silent",
-            Description = "Lowest noise. Boosts late so the fan stays quiet under light load.",
-            ThresholdC = 64,
+            Id = "silent",
+            Name = "Silent",
+            Description = "Lowest noise. Starts fan gently around 55 °C and ramps late.",
+            Curve = FanCurvePolicy.Defaults["silent"].Points.Select(CurvePoint.FromDto).ToList(),
+            HysteresisC = FanCurvePolicy.Defaults["silent"].HysteresisC,
         };
         yield return new FanProfile
         {
-            Id = "balanced", Name = "Balanced",
-            Description = "Everyday profile. Steady, moderate response.",
-            ThresholdC = 56,
+            Id = "balanced",
+            Name = "Balanced",
+            Description = "Everyday profile. Smooth ramp across EC levels 1–7 to Disengaged.",
+            Curve = FanCurvePolicy.Defaults["balanced"].Points.Select(CurvePoint.FromDto).ToList(),
+            HysteresisC = FanCurvePolicy.Defaults["balanced"].HysteresisC,
         };
         yield return new FanProfile
         {
-            Id = "performance", Name = "Performance",
-            Description = "Answers heat early. Audible under sustained load.",
-            ThresholdC = 48,
+            Id = "performance",
+            Name = "Performance",
+            Description = "Answers heat early. Ramps to full speed by 75 °C.",
+            Curve = FanCurvePolicy.Defaults["performance"].Points.Select(CurvePoint.FromDto).ToList(),
+            HysteresisC = FanCurvePolicy.Defaults["performance"].HysteresisC,
         };
     }
 }

@@ -116,7 +116,11 @@ public sealed class FanServiceSession : IDisposable
                 {
                     _client.Dispose();
                     _client = _newClient();
-                    Publish(await _client.ConnectAsync(stop).ConfigureAwait(false));
+                    var initialStatus = await _client.ConnectAsync(stop).ConfigureAwait(false);
+                    // Establish the lease immediately on connect so commands work without waiting
+                    // for the first poll tick. Never re-sends mode, level, profile, or threshold.
+                    await _client.HeartbeatAsync(stop).ConfigureAwait(false);
+                    Publish(initialStatus);
                 }
                 finally { _gate.Release(); }
 
@@ -145,6 +149,20 @@ public sealed class FanServiceSession : IDisposable
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {
                 break;
+            }
+            catch (OperationCanceledException)
+            {
+                _lastError = LastStatus is null
+                    ? null
+                    : "The ThinkFan service disconnected. Reconnecting…";
+                SetState(ServiceConnectionState.Disconnected);
+            }
+            catch (Exception ex) when (ex is EndOfStreamException or IOException or TimeoutException)
+            {
+                _lastError = LastStatus is null
+                    ? null
+                    : "The ThinkFan service disconnected. Reconnecting…";
+                SetState(ServiceConnectionState.Disconnected);
             }
             catch (Exception ex)
             {

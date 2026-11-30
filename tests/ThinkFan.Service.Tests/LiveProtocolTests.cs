@@ -29,6 +29,18 @@ public sealed class LiveProtocolTests
 
         var ecu = new SimulatedEc(new SimulatedEcOptions { DttOverrideInterval = null, IdleTemperatureC = 54 });
         using var ports = ecu.CreatePortIo(EcPortLayout.Type2Classic);
+        using var plantTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
+        var plant = Task.Run(async () =>
+        {
+            try
+            {
+                while (await plantTimer.WaitForNextTickAsync(stop.Token))
+                {
+                    ecu.Advance(TimeSpan.FromMilliseconds(50));
+                }
+            }
+            catch (OperationCanceledException) { }
+        });
         var ec = new AcpiEcTransport(ports, new EcTransportOptions
         {
             Layouts = [EcPortLayout.Type2Classic], RequireOutputBufferFull = true,
@@ -55,14 +67,15 @@ public sealed class LiveProtocolTests
         {
             await UntilAsync(() => session.State == ServiceConnectionState.Connected, timeout.Token);
 
+            // Immediate command right after Connected must succeed without waiting for the first poll tick.
+            Assert.Null(await session.CommandAsync(new SetModeMessage(FanMode.Smart), timeout.Token));
+            Assert.Null(await session.CommandAsync(new SetProfileMessage("balanced"), timeout.Token));
+
             // No explicit heartbeat from the test: the session's own loop must keep the lease alive
             // past the service's 900 ms timeout.
             await Task.Delay(2500, timeout.Token);
             Assert.Equal(ServiceConnectionState.Connected, session.State);
             Assert.True(session.LastStatus!.TelemetryValid);
-
-            Assert.Null(await session.CommandAsync(new SetModeMessage(FanMode.Smart), timeout.Token));
-            Assert.Null(await session.CommandAsync(new SetProfileMessage("balanced"), timeout.Token));
 
             await UntilAsync(() => latest is { Thresholds: not null }, timeout.Token);
             Assert.Equal(56, latest!.Thresholds!["balanced"]);
@@ -80,19 +93,34 @@ public sealed class LiveProtocolTests
             Assert.Equal("invalid-threshold",
                 Assert.IsType<ErrorMessage>(await session.CommandAsync(new SetThresholdMessage("custom", 60), timeout.Token)).Code);
 
-            // Level writes outside {2, 5} stay refused.
-            Assert.Equal("invalid-level",
-                Assert.IsType<ErrorMessage>(await session.CommandAsync(new SetLevelMessage(4), timeout.Token)).Code);
-            Assert.Null(await session.CommandAsync(new SetLevelMessage(2), timeout.Token));
-            await UntilAsync(() => latest?.Mode == "manual", timeout.Token);
-            Assert.Equal(2, latest!.FanLevel);
+            // Multi-point % curve update round-trips and translates to backend EC levels.
+            var customCurve = new FanCurveDto([new(34, 50), new(55, 75), new(75, 100)], HysteresisC: 2);
+            Assert.Null(await session.CommandAsync(new SetCurveMessage("balanced", customCurve), timeout.Token));
+            await UntilAsync(() => latest is { Mode: "smart", FanLevel: 4 }, timeout.Token);
+            Assert.Equal(3, latest!.Curves!["balanced"].Points.Count);
 
-            // Selecting a profile while in Manual mode must not change the mode or hand the fan back.
-            Assert.Null(await session.CommandAsync(new SetProfileMessage("performance"), timeout.Token));
-            await UntilAsync(() => latest?.Profile == "performance", timeout.Token);
-            Assert.Equal("manual", latest!.Mode);
-            Assert.Equal(2, latest.FanLevel);
-            Assert.Equal("thinkfan", latest.FanController);
+            // Level writes outside {0..7, 0x40} stay refused; 0..7 and 0x40 (64) work.
+            Assert.Equal("invalid-level",
+                Assert.IsType<ErrorMessage>(await session.CommandAsync(new SetLevelMessage(8), timeout.Token)).Code);
+            Assert.Equal("invalid-level",
+                Assert.IsType<ErrorMessage>(await session.CommandAsync(new SetLevelMessage(128), timeout.Token)).Code);
+            Assert.Null(await session.CommandAsync(new SetLevelMessage(0x40), timeout.Token));
+            await UntilAsync(() => latest is { Mode: "manual", FanLevel: 0x40 }, timeout.Token);
+            Assert.Null(await session.CommandAsync(new SetLevelMessage(0), timeout.Token));
+            await UntilAsync(() => latest is { Mode: "manual", FanLevel: 0 }, timeout.Token);
+            Assert.Null(await session.CommandAsync(new SetLevelMessage(2), timeout.Token));
+            await UntilAsync(() => latest is { Mode: "manual", FanLevel: 2 }, timeout.Token);
+
+            // Selecting profiles while in Manual mode with an advancing plant must not change the mode or hand the fan back.
+            foreach (var profile in new[] { "performance", "silent" })
+            {
+                Assert.Null(await session.CommandAsync(new SetProfileMessage(profile), timeout.Token));
+                await UntilAsync(() => latest?.Profile == profile, timeout.Token);
+                Assert.Equal("manual", latest!.Mode);
+                Assert.Equal(2, latest.FanLevel);
+                Assert.Equal("thinkfan", latest.FanController);
+                Assert.Null(latest.Notice);
+            }
 
             Assert.Null(await session.CommandAsync(new SetModeMessage(FanMode.Bios), timeout.Token));
             await UntilAsync(() => latest?.FanController == "bios", timeout.Token);
@@ -117,6 +145,8 @@ public sealed class LiveProtocolTests
             session.Dispose();
             await stop.CancelAsync();
             await run.WaitAsync(TimeSpan.FromSeconds(5));
+            plantTimer.Dispose();
+            await plant;
         }
     }
 

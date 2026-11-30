@@ -7,6 +7,11 @@
     <Grid x:Name="Host"
           AutomationProperties.AutomationId="CurveEditorCanvas"
           Background="Transparent"
-          MinHeight="240"
+          MinHeight="220"
+          PointerPressed="OnHostPointerPressed"
+          PointerMoved="OnHostPointerMoved"
+          PointerReleased="OnHostPointerReleased"
+          PointerCanceled="OnHostPointerReleased"
+          RightTapped="OnHostRightTapped"
           Tapped="OnCanvasTapped" />
 </UserControl>
