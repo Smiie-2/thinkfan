@@ -67,15 +67,11 @@ public sealed partial class ProfilesPage : Page
         DetailName.Text = profile.Name;
         DetailDescription.Text = profile.Description;
         DetailMode.Text = profile.ModeLabel;
-        DetailPoints.Text = profile.Curve.Points.Count.ToString();
-        DetailBuiltIn.Text = profile.IsBuiltIn ? "Yes" : "No";
-
-        var pts = profile.Curve.Points;
-        DetailRange.Text = pts.Count > 0
-            ? $"{pts[0].TempC:0}–{pts[^1].TempC:0} °C"
-            : "—";
-
-        DetailCurve.ItemsSource = pts.Select(p => p.Clone()).ToList();
+        DetailThreshold.Text = $"{profile.ThresholdC} °C";
+        DetailPoints.Text = "2 / 5";
+        DetailBuiltIn.Text = "Yes";
+        DetailRange.Text = $"{FanProfile.MinThresholdC}–{FanProfile.MaxThresholdC} °C";
+        DetailCurve.ItemsSource = profile.Curve.Select(p => p.Clone()).ToList();
     }
 
     private async void OnActivate(object sender, RoutedEventArgs e)
@@ -86,19 +82,6 @@ public sealed partial class ProfilesPage : Page
         }
 
         await _vm.ActivateProfileCommand.ExecuteAsync(_vm.SelectedProfile);
-        StatusText.Text = _vm.StatusMessage;
-    }
-
-    private async void OnDuplicate(object sender, RoutedEventArgs e)
-    {
-        if (_vm is null)
-        {
-            return;
-        }
-
-        await _vm.DuplicateProfileCommand.ExecuteAsync(_vm.SelectedProfile);
-        ProfileList.SelectedItem = _vm.SelectedProfile;
-        ShowDetail(_vm.SelectedProfile);
         StatusText.Text = _vm.StatusMessage;
     }
 }

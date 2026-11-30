@@ -1,27 +1,34 @@
 namespace ThinkFan.App.Models;
 
 /// <summary>
-/// One telemetry frame from the backend. Immutable so it can be handed to the UI thread freely.
+/// One telemetry frame from the ThinkFan service. Immutable so it can be handed to the UI thread.
+/// Only fields the service actually reports are present: CPU sensor (EC 0x78), the hottest valid
+/// EC sensor, fan RPM and level, ownership, mode and the active profile's boost threshold.
 /// </summary>
 public sealed record TelemetrySnapshot(
     DateTimeOffset Timestamp,
-    double CpuTempC,
-    double MainboardTempC,
-    double SsdTempC,
+    int? CpuTempC,
+    int? HottestC,
     int FanRpm,
     int FanLevel,
     ControlMode Mode,
     ControlOwner Owner,
     string ActiveProfileName,
-    bool FailsafeArmed,
-    double FailsafeThresholdC)
+    int? BoostThresholdC,
+    bool TelemetryValid,
+    bool WritesEnabled,
+    string? Notice)
 {
-    public bool FailsafeTriggered => Owner == ControlOwner.Failsafe;
+    public static TelemetrySnapshot Offline(DateTimeOffset when, string notice) =>
+        new(when, null, null, 0, 0, ControlMode.Bios, ControlOwner.Unknown, "—", null, false, false, notice);
+
+    public double CpuTempDisplayC => CpuTempC ?? 0;
 
     public string OwnerDisplay => Owner switch
     {
-        ControlOwner.Bios => "BIOS in control",
+        ControlOwner.Bios => "Firmware in control",
         ControlOwner.ThinkFan => "ThinkFan in control",
-        _ => "Failsafe",
+        ControlOwner.Failsafe => "Safety stop",
+        _ => "No telemetry",
     };
 }

@@ -7,11 +7,12 @@ using ThinkFan.App.Services;
 
 namespace ThinkFan.App.ViewModels;
 
-/// <summary>One sample in the 5-minute rolling history.</summary>
+/// <summary>One real sample in the rolling history. Only valid service frames are recorded.</summary>
 public sealed class HistorySample(DateTimeOffset t, double cpu, int level)
 {
     public DateTimeOffset Timestamp { get; } = t;
 
+    /// <summary>CPU sensor °C (EC 0x78), always present because the service validates it.</summary>
     public double CpuTempC { get; } = cpu;
 
     public int FanLevel { get; } = level;
@@ -49,18 +50,14 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     public ObservableCollection<FanProfile> QuickProfiles { get; } = [];
 
-    // ---- live values ----
+    // ---- live values (null until the service reports them) ----
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CpuTempDisplay))]
-    public partial double CpuTempC { get; set; } = 46;
+    public partial double? CpuTempC { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MainboardTempDisplay))]
-    public partial double MainboardTempC { get; set; } = 38;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SsdTempDisplay))]
-    public partial double SsdTempC { get; set; } = 36;
+    [NotifyPropertyChangedFor(nameof(HottestDisplay))]
+    public partial double? HottestC { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FanRpmDisplay))]
@@ -72,7 +69,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     public partial int FanLevel { get; set; }
 
     [ObservableProperty]
-    public partial string ActiveProfileName { get; set; } = "Balanced";
+    public partial string ActiveProfileName { get; set; } = "—";
 
     [ObservableProperty]
     public partial string ActiveProfileId { get; set; } = "balanced";
@@ -81,51 +78,79 @@ public sealed partial class DashboardViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsBiosMode))]
     [NotifyPropertyChangedFor(nameof(IsSmartMode))]
     [NotifyPropertyChangedFor(nameof(IsManualMode))]
-    public partial ControlMode Mode { get; set; } = ControlMode.Smart;
+    [NotifyPropertyChangedFor(nameof(ManualControlsEnabled))]
+    public partial ControlMode Mode { get; set; } = ControlMode.Bios;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OwnerText))]
     [NotifyPropertyChangedFor(nameof(IsFailsafe))]
     [NotifyPropertyChangedFor(nameof(IsBiosOwned))]
-    public partial ControlOwner Owner { get; set; } = ControlOwner.ThinkFan;
+    [NotifyPropertyChangedFor(nameof(FanLevelDisplay))]
+    [NotifyPropertyChangedFor(nameof(FanLevelWords))]
+    public partial ControlOwner Owner { get; set; } = ControlOwner.Unknown;
 
     [ObservableProperty]
-    public partial double FailsafeThresholdC { get; set; } = FanSafety.ThresholdC;
+    [NotifyPropertyChangedFor(nameof(FanRpmDisplay))]
+    [NotifyPropertyChangedFor(nameof(FanLevelDisplay))]
+    [NotifyPropertyChangedFor(nameof(FanLevelWords))]
+    public partial bool TelemetryValid { get; set; }
 
-    /// <summary>Threshold text for the failsafe card, e.g. "Max at 105 °C".</summary>
+    [ObservableProperty]
+    public partial bool WritesEnabled { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotice))]
+    public partial string? ServiceNotice { get; set; }
+
+    /// <summary>Failsafe threshold as enforced by the service; not editable.</summary>
+    public double FailsafeThresholdC => FanSafety.ThresholdC;
+
+    /// <summary>Threshold text for the failsafe card, e.g. "Firmware at 85 °C".</summary>
     public string FailsafeShortLabel => FanSafety.Description;
 
-    /// <summary>Threshold chip in Settings, e.g. "105 °C".</summary>
+    /// <summary>Threshold chip in Settings, e.g. "85 °C".</summary>
     public string FailsafeThresholdLabel => FanSafety.ThresholdLabel;
 
-    /// <summary>Manual slider position (0-7).</summary>
+    /// <summary>Selected manual level; only 2 or 5 exist.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ManualLevelWords))]
-    public partial int ManualLevel { get; set; } = 2;
+    public partial int ManualLevel { get; set; } = FanLevels.Low;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
     public partial string StatusMessage { get; set; } = string.Empty;
 
     // ---- derived display strings ----
-    public string CpuTempDisplay => $"{CpuTempC:0}";
+    public string CpuTempDisplay => CpuTempC is { } c ? $"{c:0}" : "—";
 
-    public string MainboardTempDisplay => $"{MainboardTempC:0}";
+    public string HottestDisplay => HottestC is { } c ? $"{c:0}" : "—";
 
-    public string SsdTempDisplay => $"{SsdTempC:0}";
+    public string FanRpmDisplay => TelemetryValid ? FanRpm.ToString("N0") : "—";
 
-    public string FanRpmDisplay => FanRpm.ToString("N0");
+    /// <summary>BIOS ownership reports the raw 0x80 sentinel, which is not a level; show it honestly.</summary>
+    public string FanLevelDisplay => !TelemetryValid
+        ? "Level —"
+        : Owner == ControlOwner.Bios
+            ? "Firmware auto"
+            : FanLevel is FanLevels.Low or FanLevels.High ? $"Level {FanLevel}" : "Level —";
 
-    public string FanLevelDisplay => $"Level {FanLevel} / 7";
-
-    public string FanLevelWords => FanLevels.Describe(FanLevel);
+    public string FanLevelWords => !TelemetryValid
+        ? "No live reading"
+        : Owner == ControlOwner.Bios
+            ? "0x80"
+            : FanLevel is FanLevels.Low or FanLevels.High ? FanLevels.Describe(FanLevel) is var d
+                ? d.Split('·')[^1].Trim()
+                : "—"
+            : "—";
 
     public string ManualLevelWords => FanLevels.Describe(ManualLevel);
 
     public string OwnerText => Owner switch
     {
-        ControlOwner.Bios => "BIOS in control",
+        ControlOwner.Bios => "Firmware in control",
         ControlOwner.ThinkFan => "ThinkFan in control",
-        _ => "Failsafe",
+        ControlOwner.Failsafe => "Safety stop",
+        _ => "No telemetry",
     };
 
     public bool IsFailsafe => Owner == ControlOwner.Failsafe;
@@ -138,33 +163,41 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     public bool IsManualMode => Mode == ControlMode.Manual;
 
-    /// <summary>True when the manual slider should be interactive.</summary>
-    public bool ManualControlsEnabled => Mode == ControlMode.Manual;
+    /// <summary>Manual level buttons are only live in Manual mode with writes enabled.</summary>
+    public bool ManualControlsEnabled => Mode == ControlMode.Manual && WritesEnabled;
+
+    public bool HasNotice => !string.IsNullOrEmpty(ServiceNotice);
+
+    public bool HasStatusMessage => !string.IsNullOrEmpty(StatusMessage);
 
     private void OnTelemetry(object? sender, TelemetrySnapshot s)
     {
-        // Backends raise this from their own timer thread; marshal to the UI thread before
+        // Backends raise this from their own polling thread; marshal to the UI thread before
         // touching observable state or the History collection.
         _ui.Post(() =>
         {
             CpuTempC = s.CpuTempC;
-            MainboardTempC = s.MainboardTempC;
-            SsdTempC = s.SsdTempC;
+            HottestC = s.HottestC;
             FanRpm = s.FanRpm;
             FanLevel = s.FanLevel;
             Mode = s.Mode;
             Owner = s.Owner;
             ActiveProfileName = s.ActiveProfileName;
-            FailsafeThresholdC = s.FailsafeThresholdC;
+            TelemetryValid = s.TelemetryValid;
+            WritesEnabled = s.WritesEnabled;
+            ServiceNotice = s.Notice;
 
-            AppendHistory(s);
-            SampleAppended?.Invoke(this, EventArgs.Empty);
+            if (s.TelemetryValid && s.CpuTempC is { } cpu)
+            {
+                AppendHistory(s, cpu);
+                SampleAppended?.Invoke(this, EventArgs.Empty);
+            }
         });
     }
 
-    private void AppendHistory(TelemetrySnapshot s)
+    private void AppendHistory(TelemetrySnapshot s, double cpu)
     {
-        History.Add(new HistorySample(s.Timestamp, s.CpuTempC, s.FanLevel));
+        History.Add(new HistorySample(s.Timestamp, cpu, s.FanLevel));
 
         var cutoff = s.Timestamp - TimeSpan.FromSeconds(HistorySeconds);
         while (History.Count > 0 && History[0].Timestamp < cutoff)
@@ -182,7 +215,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     public void LoadProfiles(IEnumerable<FanProfile> profiles)
     {
         QuickProfiles.Clear();
-        foreach (var p in profiles.Where(p => p.IsBuiltIn))
+        foreach (var p in profiles)
         {
             QuickProfiles.Add(p);
         }
@@ -196,13 +229,19 @@ public sealed partial class DashboardViewModel : ObservableObject
             return;
         }
 
-        await _backend.SetModeAsync(mode).ConfigureAwait(true);
+        var error = await _backend.SetModeAsync(mode).ConfigureAwait(true);
+        if (error is not null)
+        {
+            StatusMessage = error;
+            return;
+        }
+
         Mode = mode;
         StatusMessage = mode switch
         {
-            ControlMode.Bios => "Handed the fan back to the BIOS.",
-            ControlMode.Smart => $"Smart mode — following the {ActiveProfileName} curve.",
-            _ => $"Manual — fixed at level {FanLevel}.",
+            ControlMode.Bios => "Handed the fan back to the firmware.",
+            ControlMode.Smart => $"Smart — {ActiveProfileName} curve.",
+            _ => $"Manual — fixed at level {FanLevels.Low} or {FanLevels.High}." ,
         };
     }
 
@@ -214,56 +253,17 @@ public sealed partial class DashboardViewModel : ObservableObject
             return;
         }
 
-        await _backend.ActivateProfileAsync(profile.Id).ConfigureAwait(true);
-        ActiveProfileId = profile.Id;
-        ActiveProfileName = profile.Name;
-        StatusMessage = $"{profile.Name} profile active.";
-        ProfilesChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>
-    /// Fill the history with plausible back-dated samples so the chart is legible the moment the
-    /// window opens. Marked as demo data: real samples splice on top of it within the first minute.
-    /// </summary>
-    public void SeedDemoHistory()
-    {
-        if (History.Count > 0)
+        var error = await _backend.ActivateProfileAsync(profile.Id).ConfigureAwait(true);
+        if (error is not null)
         {
+            StatusMessage = error;
             return;
         }
 
-        var now = DateTimeOffset.Now;
-        var rand = new Random(7);
-        double temp = 48;
-        var level = 2;
-
-        for (var i = HistorySeconds; i >= 0; i -= 5)
-        {
-            // Plateaus with a couple of ramps, like real work.
-            var phase = (HistorySeconds - i) / 60.0;
-            var target = phase switch
-            {
-                < 1 => 47,
-                < 2 => 63,
-                < 3 => 71,
-                < 4 => 55,
-                _ => 52,
-            };
-
-            temp += (target - temp) * 0.22 + (rand.NextDouble() - 0.5) * 1.1;
-            level = temp switch
-            {
-                < 50 => 1,
-                < 56 => 2,
-                < 62 => 3,
-                < 70 => 4,
-                < 78 => 5,
-                _ => 6,
-            };
-
-            var t = now.AddSeconds(-i);
-            History.Add(new HistorySample(t, Math.Round(temp, 1), level) { AgeSeconds = i });
-        }
+        ActiveProfileId = profile.Id;
+        ActiveProfileName = profile.Name;
+        StatusMessage = $"{profile.Name} profile selected.";
+        ProfilesChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Raised when the active profile changes so other pages can follow along.</summary>
@@ -272,7 +272,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     [RelayCommand]
     private async Task CommitManualLevelAsync()
     {
-        await _backend.SetManualLevelAsync(ManualLevel).ConfigureAwait(true);
-        StatusMessage = $"Manual — {FanLevels.Describe(ManualLevel)}.";
+        var error = await _backend.SetManualLevelAsync(ManualLevel).ConfigureAwait(true);
+        StatusMessage = error ?? $"Manual — {FanLevels.Describe(ManualLevel)}.";
     }
 }

@@ -55,7 +55,12 @@ if ((Get-FileHash -LiteralPath $module -Algorithm SHA256).Hash -ine 'c38fd116e7a
 $dllHash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
 Write-Host "Staging your trusted PawnIOLib.dll (SHA256 $dllHash) and pinned LpcACPIEC.bin. No driver changes."
 if (-not (Test-Path -LiteralPath (Join-Path $payload 'ThinkFan.Service.exe') -PathType Leaf) -or
-    -not (Test-Path -LiteralPath (Join-Path $payload 'ThinkFan.Desktop.exe') -PathType Leaf)) { throw 'Extract the complete release ZIP first.' }
+    -not (Test-Path -LiteralPath (Join-Path $payload 'ThinkFan.App.exe') -PathType Leaf)) { throw 'Extract the complete release ZIP first.' }
+# WinUI 3 dashboard prerequisite: the Windows App Runtime 1.8 (framework-dependent build).
+$runtime = @(Get-AppxPackage -Name 'Microsoft.WindowsAppRuntime.1.8' -ErrorAction SilentlyContinue)
+if (-not $runtime) {
+    throw 'Install the Windows App Runtime 1.8 (x64) first: https://aka.ms/windowsappsdk/1.8/latest/windowsappruntimeinstall-x64.exe'
+}
 
 # Explicit DACL, applied at creation: inherited full control for SYSTEM/Admins, read/execute for Users.
 $acl = [Security.AccessControl.DirectorySecurity]::new()
@@ -102,12 +107,12 @@ try {
     }
     Start-Service -Name $svcName
     (Get-Service -Name $svcName).WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
-    $check = Start-Process -FilePath (Join-Path $root 'ThinkFan.Desktop.exe') -ArgumentList '--check' -PassThru -Wait
+    $check = Start-Process -FilePath (Join-Path $root 'ThinkFan.App.exe') -ArgumentList '--check' -PassThru -Wait
     if ($check.ExitCode -ne 0 -or (Get-Service $svcName).Status -ne 'Running') {
         throw "Startup was not verified (IPC check exit $($check.ExitCode)); see Event Viewer > Windows Logs > Application."
     }
     Write-Host "Installed and verified: service running, live temperatures and BIOS control (0x80). Mode: $mode."
-    Write-Host "Open unelevated: $root\ThinkFan.Desktop.exe (allowed SID: $sid)."
+    Write-Host "Open unelevated: $root\ThinkFan.App.exe (allowed SID: $sid)."
 } catch {
     $svc = Get-CimInstance Win32_Service -Filter "Name='ThinkFan'" -ErrorAction SilentlyContinue
     if ($svc -and $svc.PathName -ceq $image -and $svc.State -ne 'Stopped') {

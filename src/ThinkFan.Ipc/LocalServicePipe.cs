@@ -19,6 +19,17 @@ public static class LocalServicePipe
     public static NamedPipeClientStream CreateClient() => new(".", Name, ClientRights,
         PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous, HandleInheritability.None);
 
+    /// <summary>
+    /// Opens a client on an explicitly named pipe. Only the packaged-app verification harness uses
+    /// this: it lets the real UI binary talk to a private, simulated fixture instead of the
+    /// production service. The owner is still checked by the caller.
+    /// </summary>
+    public static NamedPipeClientStream CreateClientFor(string pipeName) => new(".", pipeName, ClientRights,
+        PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous, HandleInheritability.None);
+
+    /// <summary>Owner SID of a connected pipe, or null when it cannot be read.</summary>
+    public static SecurityIdentifier? OwnerOf(NamedPipeClientStream pipe) => GetOwner(pipe);
+
     public static bool IsSystemOwned(NamedPipeClientStream pipe) =>
         GetOwner(pipe)?.IsWellKnown(WellKnownSidType.LocalSystemSid) == true;
 

@@ -21,11 +21,14 @@ public sealed partial class ProfilesViewModel : ObservableObject
     public partial FanProfile? SelectedProfile { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
     public partial string StatusMessage { get; set; } = string.Empty;
 
-    public string ActiveName { get; private set; } = "Balanced";
+    public string ActiveName { get; private set; } = "—";
 
-    /// <summary>Raised after profile list changed so Dashboard refreshes its quick list.</summary>
+    public bool HasStatusMessage => !string.IsNullOrEmpty(StatusMessage);
+
+    /// <summary>Raised after the profile list changed so Dashboard refreshes its quick list.</summary>
     public event EventHandler? ProfilesChanged;
 
     public async Task RefreshAsync()
@@ -51,25 +54,15 @@ public sealed partial class ProfilesViewModel : ObservableObject
             return;
         }
 
-        await _backend.ActivateProfileAsync(profile.Id).ConfigureAwait(true);
-        ActiveName = profile.Name;
-        StatusMessage = $"“{profile.Name}” is now active.";
-        ProfilesChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    [RelayCommand]
-    private async Task DuplicateProfileAsync(FanProfile? profile)
-    {
-        profile ??= SelectedProfile;
-        if (profile is null)
+        var error = await _backend.ActivateProfileAsync(profile.Id).ConfigureAwait(true);
+        if (error is not null)
         {
+            StatusMessage = error;
             return;
         }
 
-        var copy = await _backend.DuplicateProfileAsync(profile.Id, $"{profile.Name} copy").ConfigureAwait(true);
-        await RefreshAsync().ConfigureAwait(true);
-        SelectedProfile = Profiles.FirstOrDefault(p => p.Id == copy.Id) ?? SelectedProfile;
-        StatusMessage = $"Duplicated as “{copy.Name}”.";
+        ActiveName = profile.Name;
+        StatusMessage = $"“{profile.Name}” is now active — boosts at {profile.ThresholdC} °C.";
         ProfilesChanged?.Invoke(this, EventArgs.Empty);
     }
 }

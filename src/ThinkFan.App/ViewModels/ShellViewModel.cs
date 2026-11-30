@@ -25,6 +25,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Dashboard = new DashboardViewModel(backend, ui);
         Curves = new CurvesViewModel(backend, ui);
         Profiles = new ProfilesViewModel(backend);
+        backend.ConnectionChanged += (_, _) => OnPropertyChanged(nameof(BackendBadge));
     }
 
     public IFanBackend Backend { get; }
@@ -45,9 +46,10 @@ public sealed partial class ShellViewModel : ObservableObject
         new("settings", "Settings", "\uE713"),
     ];
 
-    public string BackendBadge => Backend.IsSimulated
-        ? "SIMULATOR — no hardware attached"
-        : Backend.DisplayName;
+    /// <summary>Pane footer text: the real link state, never a "simulator" claim.</summary>
+    public string BackendBadge => Backend.IsConnected
+        ? $"{Backend.DisplayName} · connected"
+        : Backend.ConnectionError ?? "ThinkFan service not connected";
 
     public async Task InitializeAsync()
     {

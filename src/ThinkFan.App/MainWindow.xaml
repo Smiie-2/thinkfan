@@ -26,7 +26,7 @@
                            VerticalAlignment="Center" />
                 <Border Background="{ThemeResource TfPillAppBgBrush}" CornerRadius="4"
                         Padding="6,1,6,2" VerticalAlignment="Center">
-                    <TextBlock Text="PREVIEW" FontSize="9.5" FontWeight="SemiBold"
+                    <TextBlock Text="LIVE" FontSize="9.5" FontWeight="SemiBold"
                                CharacterSpacing="80"
                                Foreground="{ThemeResource TfCoolBrush}" />
                 </Border>
@@ -91,22 +91,19 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
-            <!-- Simulator badge pinned at the bottom of the pane -->
+            <!-- Live service state pinned at the bottom of the pane -->
             <NavigationView.PaneFooter>
                 <Border Margin="6,0,10,10" Padding="10,8" CornerRadius="6"
                         Background="{ThemeResource TfCardBackgroundBrush}"
                         BorderBrush="{ThemeResource TfCardStrokeBrush}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Ellipse Width="7" Height="7" VerticalAlignment="Center"
-                                 Fill="{ThemeResource TfCoolBrush}" />
-                        <TextBlock Text="SIMULATOR" FontSize="9.5" FontWeight="SemiBold"
+                        <Ellipse x:Name="BackendDot" Width="7" Height="7" VerticalAlignment="Center"
+                                 Fill="{ThemeResource TfHotBrush}" />
+                        <TextBlock x:Name="BackendBadgeText" Text="Connecting…" FontSize="9.5"
+                                   FontWeight="SemiBold"
                                    CharacterSpacing="60"
                                    VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TfCoolBrush}" />
-                        <TextBlock Text="no hardware"
-                                   FontSize="10"
-                                   VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                                   Foreground="{ThemeResource TfTextSecondaryBrush}" />
                     </StackPanel>
                 </Border>
             </NavigationView.PaneFooter>
@@ -143,7 +140,7 @@
                                      VerticalAlignment="Center"
                                      Fill="{ThemeResource TfCoolBrush}" />
                             <TextBlock x:Name="StateText"
-                                       Text="{x:Bind ViewModel.Dashboard.OwnerText, Mode=OneWay}"
+                                       Text="No telemetry"
                                        FontSize="12" FontWeight="SemiBold" />
                         </StackPanel>
                     </Border>

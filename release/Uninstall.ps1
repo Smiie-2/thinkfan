@@ -26,7 +26,7 @@ if (Test-Path -LiteralPath $root) {
         throw 'Unexpected directory or link in the ThinkFan install folder; nothing was removed.'
     }
 }
-if (Get-Process -Name ThinkFan.Desktop -ErrorAction SilentlyContinue) { throw 'Close the ThinkFan window first.' }
+if (Get-Process -Name ThinkFan.App -ErrorAction SilentlyContinue) { throw 'Close the ThinkFan window first.' }
 if ($svc) {
     $controller = Get-Service 'ThinkFan'
     try {

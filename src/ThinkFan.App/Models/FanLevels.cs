@@ -1,47 +1,49 @@
 namespace ThinkFan.App.Models;
 
-/// <summary>Who currently owns the fan. Mirrors the EC's own notion of control.</summary>
+/// <summary>Who currently owns the fan. Mirrors the service; nothing is assumed before the first frame.</summary>
 public enum ControlOwner
 {
-    /// <summary>EC firmware is driving the fan (0x80 written).</summary>
+    /// <summary>No live telemetry yet, or the service is not connected.</summary>
+    Unknown,
+    /// <summary>EC firmware is driving the fan (0x80 read back).</summary>
     Bios,
     /// <summary>ThinkFan is driving the fan.</summary>
     ThinkFan,
-    /// <summary>Temperatures crossed the failsafe threshold; fan forced to max.</summary>
+    /// <summary>The service stopped writing and firmware has the fan after a thermal/safety stop.</summary>
     Failsafe,
 }
 
-/// <summary>Operating mode selected by the user.</summary>
+/// <summary>Operating mode selected by the user. Mirrors the service's <c>FanMode</c>.</summary>
 public enum ControlMode
 {
     /// <summary>Hand the fan back to the BIOS/EC. Read-only monitoring.</summary>
     Bios,
-    /// <summary>ThinkFan drives the fan from the active curve.</summary>
+    /// <summary>ThinkFan drives the fan from the active profile's boost threshold.</summary>
     Smart,
-    /// <summary>User picks a fixed level with the slider.</summary>
+    /// <summary>Hold a fixed level chosen by the user.</summary>
     Manual,
 }
 
-/// <summary>ThinkPad fan levels 0-7 (0 = off, 7 = maximum).</summary>
+/// <summary>
+/// ThinkPad fan levels. The service's EC allowlist accepts only levels 2 and 5 in manual mode and
+/// only writes {2, 5, 0x80}, so this build never offers anything else.
+/// </summary>
 public static class FanLevels
 {
-    public const int Min = 0;
+    /// <summary>Highest EC level the grid draws; this build never writes it.</summary>
     public const int Max = 7;
 
-    /// <summary>Representative RPM per level; the simulator interpolates around these.</summary>
-    public static readonly int[] RpmTable = [0, 1500, 2050, 2550, 3100, 3700, 4350, 4950];
+    public const int Low = 2;
 
-    public static int Rpm(int level) => RpmTable[Math.Clamp(level, Min, Max)];
+    public const int High = 5;
+
+    /// <summary>The only levels the UI may draw or request.</summary>
+    public static readonly int[] Supported = [Low, High];
 
     public static string Describe(int level) => level switch
     {
-        0 => "Off",
-        1 => "Level 1 · very quiet",
-        2 => "Level 2 · quiet",
-        3 => "Level 3 · balanced",
-        4 => "Level 4 · moderate",
-        5 => "Level 5 · audible",
-        6 => "Level 6 · loud",
-        _ => "Level 7 · maximum",
+        Low => "Level 2 · quiet",
+        High => "Level 5 · audible",
+        _ => $"Level {level} (not supported by this build)",
     };
 }

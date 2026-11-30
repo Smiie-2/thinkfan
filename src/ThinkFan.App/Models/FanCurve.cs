@@ -1,6 +1,6 @@
 namespace ThinkFan.App.Models;
 
-/// <summary>A single point on a fan curve: at <see cref="TempC"/> and above, use <see cref="Level"/>.</summary>
+/// <summary>A single point on a display curve: at <see cref="TempC"/> and above, use <see cref="Level"/>.</summary>
 public sealed class CurvePoint
 {
     private double _tempC;
@@ -13,7 +13,7 @@ public sealed class CurvePoint
     public CurvePoint(double tempC, int level)
     {
         _tempC = tempC;
-        _level = Math.Clamp(level, FanLevels.Min, FanLevels.Max);
+        _level = level;
     }
 
     /// <summary>Sensor temperature in °C.</summary>
@@ -23,19 +23,20 @@ public sealed class CurvePoint
         set => _tempC = Math.Clamp(value, FanCurve.MinTempC, FanCurve.MaxTempC);
     }
 
-    /// <summary>Fan level 0-7.</summary>
+    /// <summary>Fan level 2 or 5 — the only levels this build writes.</summary>
     public int Level
     {
         get => _level;
-        set => _level = Math.Clamp(value, FanLevels.Min, FanLevels.Max);
+        set => _level = value is FanLevels.Low or FanLevels.High ? value : FanLevels.Low;
     }
 
     public CurvePoint Clone() => new(_tempC, _level);
 }
 
 /// <summary>
-/// An ordered set of curve points. This is the App-side simulation model; once ThinkFan.Core
-/// lands its curve engine, this type is replaced by a thin projection of Core's curve.
+/// An ordered set of curve points used by the editor to draw a profile. Because the service only
+/// writes levels 2 and 5, the only editable dimension is where the step happens — the profile's
+/// boost threshold — evaluated by <see cref="LevelAt"/>.
 /// </summary>
 public sealed class FanCurve
 {
@@ -52,12 +53,12 @@ public sealed class FanCurve
         _points.AddRange(points.OrderBy(p => p.TempC));
     }
 
-    /// <summary>Evaluate with step interpolation (levels are discrete, so no linear blend).</summary>
+    /// <summary>Step interpolation: 5 at or above the threshold, 2 below it.</summary>
     public int LevelAt(double tempC)
     {
         if (_points.Count == 0)
         {
-            return FanLevels.Min;
+            return FanLevels.Low;
         }
 
         var level = _points[0].Level;

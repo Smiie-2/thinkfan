@@ -2,77 +2,64 @@ using ThinkFan.App.Models;
 
 namespace ThinkFan.App.Models;
 
-/// <summary>A named fan curve + mode bundle the user can switch between.</summary>
+/// <summary>
+/// A built-in fan profile. The service's write allowlist is levels {2, 5, 0x80}, so the only knob
+/// a profile actually has is its boost threshold: at or above <see cref="ThresholdC"/> °C the fan
+/// goes to level 5, below it returns to level 2 (after a 4 °C hysteresis band). This mirrors
+/// <c>ThinkFan.Ipc.BoostThresholdPolicy</c>; the service re-validates every value.
+/// </summary>
 public sealed class FanProfile
 {
+    public const int MinThresholdC = 45;
+    public const int MaxThresholdC = 75;
+
     public required string Id { get; init; }
 
-    public required string Name { get; set; }
+    public required string Name { get; init; }
 
-    public string Description { get; set; } = string.Empty;
+    public required string Description { get; init; }
 
-    public ControlMode PreferredMode { get; set; } = ControlMode.Smart;
+    public int ThresholdC { get; set; }
 
-    public bool IsBuiltIn { get; init; }
+    public string ModeLabel => "Smart";
 
-    public FanCurve Curve { get; } = new();
+    /// <summary>"Boosts at 56 °C", for cards and the profiles list.</summary>
+    public string ThresholdLabel => $"Boosts at {ThresholdC} °C";
 
-    public string ModeLabel => PreferredMode switch
+    /// <summary>Compact summary used in the profiles list ("level 2 → 5 at 56 °C").</summary>
+    public string PointsLabel => $"L2 → L5 at {ThresholdC} °C";
+
+    /// <summary>Step curve for display: level 2 from 30 °C, level 5 from the threshold onward.</summary>
+    public IReadOnlyList<CurvePoint> Curve => [new(30, FanLevels.Low), new(ThresholdC, FanLevels.High)];
+
+    public FanProfile WithThreshold(int thresholdC) => new()
     {
-        ControlMode.Bios => "BIOS",
-        ControlMode.Smart => "Smart",
-        _ => "Manual",
+        Id = Id,
+        Name = Name,
+        Description = Description,
+        ThresholdC = Math.Clamp(thresholdC, MinThresholdC, MaxThresholdC),
     };
 
-    public string PointsLabel => Curve.Points.Count == 0
-        ? "empty curve"
-        : $"{Curve.Points.Count} points · {Curve.Points[0].TempC:0}–{Curve.Points[^1].TempC:0} °C";
-
-    public FanProfile Duplicate(string newId, string newName)
-    {
-        var copy = new FanProfile
-        {
-            Id = newId,
-            Name = newName,
-            Description = Description,
-            PreferredMode = PreferredMode,
-            IsBuiltIn = false,
-        };
-        copy.Curve.Replace(Curve.Points.Select(p => p.Clone()));
-        return copy;
-    }
-
+    /// <summary>Defaults match the service's shipped thresholds.</summary>
     public static IEnumerable<FanProfile> CreateDefaults()
     {
-        yield return Make("silent", "Silent", "Favours quiet operation. The fan stays low until things get warm.", ControlMode.Smart,
-            (45, 0), (55, 1), (62, 2), (70, 3), (78, 5), (88, 7));
-
-        yield return Make("balanced", "Balanced", "Everyday profile. Steady ramp that keeps thermals comfortable.", ControlMode.Smart,
-            (40, 0), (48, 1), (56, 2), (64, 3), (72, 4), (80, 5), (88, 7));
-
-        yield return Make("performance", "Performance", "Answers heat early. Audible under sustained load.", ControlMode.Smart,
-            (35, 1), (45, 3), (55, 4), (65, 5), (75, 6), (85, 7));
-
-        yield return Make("custom", "Custom", "Your own curve. Drag the points on the Fan curves page.", ControlMode.Smart,
-            (40, 0), (50, 1), (60, 2), (70, 3), (80, 5), (90, 7));
-    }
-
-    private static FanProfile Make(
-        string id,
-        string name,
-        string description,
-        ControlMode mode,
-        params (double Temp, int Level)[] points)
-    {
-        var p = new FanProfile
+        yield return new FanProfile
         {
-            Id = id,
-            Name = name,
-            Description = description,
-            PreferredMode = mode,
-            IsBuiltIn = true,
+            Id = "silent", Name = "Silent",
+            Description = "Lowest noise. Boosts late so the fan stays quiet under light load.",
+            ThresholdC = 64,
         };
-        p.Curve.Replace(points.Select(x => new CurvePoint(x.Temp, x.Level)));
-        return p;
+        yield return new FanProfile
+        {
+            Id = "balanced", Name = "Balanced",
+            Description = "Everyday profile. Steady, moderate response.",
+            ThresholdC = 56,
+        };
+        yield return new FanProfile
+        {
+            Id = "performance", Name = "Performance",
+            Description = "Answers heat early. Audible under sustained load.",
+            ThresholdC = 48,
+        };
     }
 }

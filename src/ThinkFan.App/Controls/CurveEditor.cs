@@ -47,6 +47,22 @@ public sealed partial class CurveEditor : UserControl
     /// <summary>Live CPU temperature (°C) for the "now" marker.</summary>
     public double CurrentTempC { get; set; } = 46;
 
+    /// <summary>False when the service has no valid temperature; the "now" marker is then hidden.</summary>
+    public bool ShowCurrentMarker { get; set; } = true;
+
+    /// <summary>
+    /// When true, only the temperature at which level changes is editable: handles move
+    /// horizontally only, levels stay 2 and 5, and clicking empty space does not add points.
+    /// This is the honest editor for a service that writes only levels 2 and 5.
+    /// </summary>
+    public bool LevelLocked { get; set; }
+
+    /// <summary>Minimum temperature a locked step may move to, °C.</summary>
+    public double MinStepTempC { get; set; } = 45;
+
+    /// <summary>Maximum temperature a locked step may move to, °C.</summary>
+    public double MaxStepTempC { get; set; } = 75;
+
     /// <summary>The failsafe line temperature (see <see cref="Models.FanSafety"/>).</summary>
     public double FailsafeTempC { get; set; } = Models.FanSafety.ThresholdC;
 
@@ -182,19 +198,22 @@ public sealed partial class CurveEditor : UserControl
         }
 
         // ---- "now" marker ----
-        var nowX = XFor(Math.Clamp(CurrentTempC, MinTemp, MaxTemp), plotW);
-        Host.Children.Add(new Line
+        if (ShowCurrentMarker)
         {
-            X1 = nowX, X2 = nowX, Y1 = PadTop - 4, Y2 = PadTop + plotH,
-            Stroke = Res("TfCoolBrush"),
-            StrokeThickness = 1.2,
-            StrokeDashArray = [2, 3],
-            IsHitTestVisible = false,
-        });
+            var nowX = XFor(Math.Clamp(CurrentTempC, MinTemp, MaxTemp), plotW);
+            Host.Children.Add(new Line
+            {
+                X1 = nowX, X2 = nowX, Y1 = PadTop - 4, Y2 = PadTop + plotH,
+                Stroke = Res("TfCoolBrush"),
+                StrokeThickness = 1.2,
+                StrokeDashArray = [2, 3],
+                IsHitTestVisible = false,
+            });
 
-        Host.Children.Add(Label($"{CurrentTempC:0}° now", 10, Res("TfCoolBrush"),
-            Math.Clamp(nowX - 26, PadLeft, PadLeft + plotW - 52), PadTop + 2, 60, 14,
-            TextAlignment.Center));
+            Host.Children.Add(Label($"{CurrentTempC:0}° now", 10, Res("TfCoolBrush"),
+                Math.Clamp(nowX - 26, PadLeft, PadLeft + plotW - 52), PadTop + 2, 60, 14,
+                TextAlignment.Center));
+        }
 
         // ---- Draggable handles ----
         foreach (var p in _points)
@@ -270,8 +289,18 @@ public sealed partial class CurveEditor : UserControl
         var minTemp = index > 0 ? _points[index - 1].TempC + 1 : MinTemp;
         var maxTemp = index < _points.Count - 1 ? _points[index + 1].TempC - 1 : MaxTemp;
 
-        _dragging.TempC = Math.Clamp(newTemp, minTemp, maxTemp);
-        _dragging.Level = Math.Clamp(newLevel, 0, MaxLevel);
+        if (LevelLocked)
+        {
+            // Only the step temperature is user-editable; levels are fixed at 2 and 5.
+            minTemp = Math.Max(minTemp, MinStepTempC);
+            maxTemp = Math.Min(maxTemp, MaxStepTempC);
+            _dragging.TempC = Math.Clamp(newTemp, minTemp, maxTemp);
+        }
+        else
+        {
+            _dragging.TempC = Math.Clamp(newTemp, minTemp, maxTemp);
+            _dragging.Level = Math.Clamp(newLevel, 0, MaxLevel);
+        }
 
         e.Handled = true;
         Redraw();
@@ -297,7 +326,7 @@ public sealed partial class CurveEditor : UserControl
 
     private void OnHandleRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        if (sender is not Ellipse { Tag: CurvePoint p } || _points.Count <= 2)
+        if (LevelLocked || sender is not Ellipse { Tag: CurvePoint p } || _points.Count <= 2)
         {
             return;
         }
@@ -311,6 +340,11 @@ public sealed partial class CurveEditor : UserControl
     /// <summary>Click empty plot space to insert a point at that position.</summary>
     private void OnCanvasTapped(object sender, TappedRoutedEventArgs e)
     {
+        if (LevelLocked)
+        {
+            return;
+        }
+
         var pos = e.GetPosition(Host);
         var plotW = Host.ActualWidth - PadLeft - PadRight;
         var plotH = Host.ActualHeight - PadTop - PadBottom;

@@ -29,6 +29,19 @@
                                                 VerticalAlignment="Center" />
             </Grid>
 
+            <!-- ===== Disconnected / fault banner ===== -->
+            <Border x:Name="LinkBanner" Visibility="Collapsed"
+                    Background="{ThemeResource TfPillFailsafeBgBrush}"
+                    BorderBrush="{ThemeResource TfHotBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="14,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <FontIcon Glyph="&#xE7BA;" FontSize="14"
+                              Foreground="{ThemeResource TfHotBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="LinkBannerText" FontSize="12" TextWrapping="Wrap"
+                               VerticalAlignment="Center" MaxWidth="820" />
+                </StackPanel>
+            </Border>
+
             <!-- ===== Row 1: sensor + fan cards ===== -->
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
@@ -59,7 +72,7 @@
                         </StackPanel>
 
                         <!-- Temperature bar -->
-                        <Grid x:Name="CpuBarTrack">
+                        <Grid x:Name="CpuBarTrack" Height="4">
                             <Border Height="4" CornerRadius="2"
                                     Background="{ThemeResource TfCardBackgroundBrush}" />
                             <Border x:Name="CpuTempBar" Height="4" CornerRadius="2" Width="4"
@@ -76,26 +89,30 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Other sensors -->
+                <!-- Hottest sensor -->
                 <Border Grid.Column="1" Style="{StaticResource TfCardStyle}" Padding="16,12,16,11">
                     <StackPanel Spacing="6">
                         <Grid>
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <FontIcon Glyph="&#xE967;" FontSize="11"
                                           Foreground="{ThemeResource TfTextSecondaryBrush}" />
-                                <TextBlock Text="OTHER SENSORS" Style="{StaticResource TfCardCaption}" />
+                                <TextBlock Text="HOTTEST SENSOR" Style="{StaticResource TfCardCaption}" />
                             </StackPanel>
+                            <TextBlock Text="max of EC" FontSize="9" FontFamily="Consolas"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TfTextTertiaryBrush}" />
                         </Grid>
 
                         <Grid>
-                            <StackPanel Spacing="-1">
-                                <TextBlock Text="Mainboard" Style="{StaticResource TfLabel}" FontSize="11.5" />
-                                <TextBlock Text="EC 0x79" FontSize="9" FontFamily="Consolas"
+                            <StackPanel Spacing="-1" VerticalAlignment="Center">
+                                <TextBlock Text="All valid EC sensors" Style="{StaticResource TfLabel}" FontSize="11.5" />
+                                <TextBlock Text="the value the service guards on"
+                                           FontSize="9" FontFamily="Consolas"
                                            Foreground="{ThemeResource TfTextTertiaryBrush}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right"
                                         VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind ViewModel.MainboardTempDisplay, Mode=OneWay}"
+                                <TextBlock Text="{x:Bind ViewModel.HottestDisplay, Mode=OneWay}"
                                            FontSize="19" FontWeight="SemiBold" />
                                 <TextBlock Text="°C" FontSize="10.5"
                                            Foreground="{ThemeResource TfTextSecondaryBrush}"
@@ -106,19 +123,16 @@
                         <Border Height="1" Background="{ThemeResource TfDividerBrush}" />
 
                         <Grid>
-                            <StackPanel Spacing="-1">
-                                <TextBlock Text="NVMe SSD" Style="{StaticResource TfLabel}" FontSize="11.5" />
-                                <TextBlock Text="EC 0x7B" FontSize="9" FontFamily="Consolas"
+                            <StackPanel Spacing="-1" VerticalAlignment="Center">
+                                <TextBlock Text="Firmware hand-back" Style="{StaticResource TfLabel}" FontSize="11.5" />
+                                <TextBlock Text="service stops writing here"
+                                           FontSize="9" FontFamily="Consolas"
                                            Foreground="{ThemeResource TfTextTertiaryBrush}" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right"
-                                        VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind ViewModel.SsdTempDisplay, Mode=OneWay}"
-                                           FontSize="19" FontWeight="SemiBold" />
-                                <TextBlock Text="°C" FontSize="10.5"
-                                           Foreground="{ThemeResource TfTextSecondaryBrush}"
-                                           VerticalAlignment="Bottom" Margin="0,0,0,3" />
-                            </StackPanel>
+                            <TextBlock Text="{x:Bind ViewModel.FailsafeThresholdLabel, Mode=OneWay}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontSize="13" FontFamily="Consolas"
+                                       Foreground="{ThemeResource TfHotBrush}" />
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -143,23 +157,22 @@
                             <TextBlock Text="RPM" Style="{StaticResource TfMetricUnit}" />
                         </StackPanel>
 
-                        <!-- Level pips -->
+                        <!-- Level pips: level 2 fills one, level 5 fills both -->
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <Border x:Name="Pip0" Width="24" Height="4" CornerRadius="2" />
-                            <Border x:Name="Pip1" Width="24" Height="4" CornerRadius="2" />
-                            <Border x:Name="Pip2" Width="24" Height="4" CornerRadius="2" />
-                            <Border x:Name="Pip3" Width="24" Height="4" CornerRadius="2" />
-                            <Border x:Name="Pip4" Width="24" Height="4" CornerRadius="2" />
-                            <Border x:Name="Pip5" Width="24" Height="4" CornerRadius="2" />
-                            <Border x:Name="Pip6" Width="24" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip0" Width="38" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip1" Width="38" Height="4" CornerRadius="2" />
                         </StackPanel>
 
-                        <Grid>
-                            <TextBlock Text="{x:Bind ViewModel.FanLevelDisplay, Mode=OneWay}"
-                                       FontSize="11" FontFamily="Consolas"
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.FanLevelDisplay, Mode=OneWay}"
+                                       FontSize="11" FontFamily="Consolas" TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TfTextSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.FanLevelWords, Mode=OneWay}"
-                                       HorizontalAlignment="Right" FontSize="11"
+                            <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.FanLevelWords, Mode=OneWay}"
+                                       FontSize="11" TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
                         </Grid>
                     </StackPanel>
@@ -178,7 +191,7 @@
                         <Grid>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="History" Style="{StaticResource TfCardTitle}" FontSize="14" />
-                                <TextBlock Text="last 5 minutes" Style="{StaticResource TfLabel}"
+                                <TextBlock Text="live · last 5 minutes" Style="{StaticResource TfLabel}"
                                            FontSize="11.5" VerticalAlignment="Center" Margin="0,1,0,0" />
                             </StackPanel>
 
@@ -209,24 +222,30 @@
                     <StackPanel x:Name="ManualPanel" Spacing="6">
                         <TextBlock Text="Manual override" Style="{StaticResource TfCardTitle}" FontSize="14" />
 
-                        <StackPanel Orientation="Horizontal" Spacing="2">
-                            <TextBlock x:Name="ManualLevelValue" Text="Level 2"
-                                       FontSize="21" FontWeight="SemiBold" />
-                            <TextBlock Text=" / 7" FontSize="11"
-                                       Foreground="{ThemeResource TfTextSecondaryBrush}"
-                                       VerticalAlignment="Bottom" Margin="0,0,0,4" />
-                        </StackPanel>
+                        <TextBlock Text="This build writes only the two demonstrated EC levels."
+                                   FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TfTextTertiaryBrush}" />
 
-                        <Slider x:Name="ManualSlider"
-                                Minimum="0" Maximum="7"
-                                StepFrequency="1"
-                                TickFrequency="1"
-                                TickPlacement="Outside"
-                                IsThumbToolTipEnabled="True"
-                                IsEnabled="False"
-                                ValueChanged="OnManualSliderChanged" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                        <TextBlock x:Name="ManualWords" Text="Level 2 · quiet"
+                            <Button x:Name="ManualLowButton" Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    Content="Level 2 · quiet"
+                                    Click="OnManualLowClick"
+                                    IsEnabled="False" />
+
+                            <Button x:Name="ManualHighButton" Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    Content="Level 5 · audible"
+                                    Click="OnManualHighClick"
+                                    IsEnabled="False" />
+                        </Grid>
+
+                        <TextBlock x:Name="ManualWords" Text="Switch to Manual to pick a level."
                                    FontSize="11"
                                    Foreground="{ThemeResource TfTextTertiaryBrush}" />
 
@@ -234,21 +253,22 @@
 
                         <Grid>
                             <StackPanel Spacing="-1">
-                                <TextBlock Text="Failsafe" Style="{StaticResource TfLabel}" FontSize="11.5" />
+                                <TextBlock Text="Thermal safety" Style="{StaticResource TfLabel}" FontSize="11.5" />
                                 <TextBlock Text="{x:Bind ViewModel.FailsafeShortLabel, Mode=OneWay}"
                                            FontSize="10"
                                            Foreground="{ThemeResource TfTextTertiaryBrush}" />
                             </StackPanel>
-                            <ToggleSwitch x:Name="FailsafeToggle"
-                                          HorizontalAlignment="Right" VerticalAlignment="Center"
-                                          IsOn="True"
-                                          MinWidth="0"
-                                          OnContent="" OffContent=""
-                                          Toggled="OnFailsafeToggled" />
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Background="{ThemeResource TfPillAppBgBrush}"
+                                    CornerRadius="4" Padding="8,3,8,4">
+                                <TextBlock Text="ALWAYS ON" FontSize="9.5" FontWeight="SemiBold"
+                                           CharacterSpacing="60"
+                                           Foreground="{ThemeResource TfCoolBrush}" />
+                            </Border>
                         </Grid>
 
                         <TextBlock x:Name="StatusText" Text=""
-                                   FontSize="10.5" TextWrapping="Wrap" MaxLines="2"
+                                   FontSize="10.5" TextWrapping="Wrap" MaxLines="3"
                                    Foreground="{ThemeResource TfTextTertiaryBrush}" />
                     </StackPanel>
                 </Border>
@@ -300,7 +320,7 @@
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="-2">
                                             <TextBlock Text="{x:Bind Name}" FontSize="12"
                                                        FontWeight="SemiBold" />
-                                            <TextBlock Text="{x:Bind ModeLabel}" FontSize="9.5"
+                                            <TextBlock Text="{x:Bind PointsLabel, Mode=OneWay}" FontSize="9.5"
                                                        FontFamily="Consolas"
                                                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
                                         </StackPanel>

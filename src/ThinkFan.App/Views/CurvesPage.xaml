@@ -10,6 +10,7 @@
     <Grid Padding="26,10,30,26">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -17,13 +18,13 @@
         <Grid Grid.Row="0" Margin="0,4,0,14">
             <StackPanel Spacing="1">
                 <TextBlock Text="Fan curves" Style="{StaticResource TfPageTitle}" />
-                <TextBlock Text="Map CPU temperature to a fan level. The EC only understands whole levels 0–7."
-                           Style="{StaticResource TfPageSubtitle}" />
+                <TextBlock Text="The service writes only levels 2 and 5, so the curve is one editable step: the temperature at which the fan boosts."
+                           Style="{StaticResource TfPageSubtitle}" TextWrapping="Wrap" MaxWidth="780" />
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
                         VerticalAlignment="Center">
-                <TextBlock Text="Editing curve" Style="{StaticResource TfCardCaption}"
+                <TextBlock Text="Editing profile" Style="{StaticResource TfCardCaption}"
                            VerticalAlignment="Center" Margin="0,0,0,0" />
                 <ComboBox x:Name="ProfileCombo" MinWidth="190"
                           PlaceholderText="Profile"
@@ -43,8 +44,52 @@
             </StackPanel>
         </Grid>
 
+        <!-- Threshold editor -->
+        <Border Grid.Row="1" Style="{StaticResource TfCardStyle}" Padding="16,12,16,12" Margin="0,0,0,14">
+            <StackPanel Spacing="8">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Boost threshold" Style="{StaticResource TfCardTitle}" FontSize="14" />
+                        <Border x:Name="DirtyBadge" Visibility="Collapsed"
+                                Background="{ThemeResource TfPillFailsafeBgBrush}"
+                                CornerRadius="4" Padding="6,1,6,2" VerticalAlignment="Center">
+                            <TextBlock Text="UNSAVED" FontSize="9.5" FontWeight="SemiBold"
+                                       CharacterSpacing="60"
+                                       Foreground="{ThemeResource TfWarmBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+                        <TextBlock x:Name="ThresholdValue" Text="56"
+                                   FontSize="21" FontWeight="SemiBold" />
+                        <TextBlock Text="°C" FontSize="11"
+                                   Foreground="{ThemeResource TfTextSecondaryBrush}"
+                                   VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                    </StackPanel>
+                </Grid>
+
+                <Slider x:Name="ThresholdSlider"
+                        Minimum="45" Maximum="75"
+                        StepFrequency="1"
+                        TickFrequency="5"
+                        TickPlacement="Outside"
+                        IsThumbToolTipEnabled="True"
+                        ValueChanged="OnThresholdSliderChanged"
+                        AutomationProperties.AutomationId="BoostThresholdSlider" />
+
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Fan is at level 2 below this temperature and level 5 at or above it (4 °C hysteresis)."
+                               FontSize="11" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                    <TextBlock Text="Allowed 45–75 °C · the service re-validates on save"
+                               FontSize="10.5" FontFamily="Consolas"
+                               Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <!-- Body -->
-        <Grid Grid.Row="1" ColumnSpacing="14">
+        <Grid Grid.Row="2" ColumnSpacing="14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="272" />
@@ -61,12 +106,11 @@
                     <Grid Grid.Row="0">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="Curve editor" Style="{StaticResource TfCardTitle}" />
-                            <Border x:Name="DirtyBadge" Visibility="Collapsed"
-                                    Background="{ThemeResource TfPillFailsafeBgBrush}"
+                            <Border Background="{ThemeResource TfCardBackgroundBrush}"
                                     CornerRadius="4" Padding="6,1,6,2" VerticalAlignment="Center">
-                                <TextBlock Text="UNSAVED" FontSize="9.5" FontWeight="SemiBold"
+                                <TextBlock Text="LEVELS LOCKED · 2 / 5" FontSize="9.5" FontWeight="SemiBold"
                                            CharacterSpacing="60"
-                                           Foreground="{ThemeResource TfWarmBrush}" />
+                                           Foreground="{ThemeResource TfTextTertiaryBrush}" />
                             </Border>
                         </StackPanel>
 
@@ -89,7 +133,7 @@
                                 <Border Width="10" Height="3" CornerRadius="2"
                                         VerticalAlignment="Center"
                                         Background="{ThemeResource TfHotBrush}" />
-                                <TextBlock Text="failsafe" FontSize="11"
+                                <TextBlock Text="hand-back" FontSize="11"
                                            Foreground="{ThemeResource TfTextSecondaryBrush}" />
                             </StackPanel>
                         </StackPanel>
@@ -113,7 +157,7 @@
                         <StackPanel Spacing="2">
                             <TextBlock Text="CPU temperature" Style="{StaticResource TfLabel}" />
                             <StackPanel Orientation="Horizontal" Spacing="2">
-                                <TextBlock x:Name="LiveTemp" Text="46"
+                                <TextBlock x:Name="LiveTemp" Text="—"
                                            FontSize="30" FontWeight="SemiBold" />
                                 <TextBlock Text="°C" FontSize="12"
                                            Foreground="{ThemeResource TfTextSecondaryBrush}"
@@ -125,14 +169,14 @@
 
                         <Grid>
                             <TextBlock Text="Curve target" Style="{StaticResource TfLabel}" />
-                            <TextBlock x:Name="CurveLevel" Text="Level 2"
+                            <TextBlock x:Name="CurveLevel" Text="—"
                                        HorizontalAlignment="Right" FontSize="13"
                                        FontWeight="SemiBold" />
                         </Grid>
 
                         <Grid>
                             <TextBlock Text="Fan is at" Style="{StaticResource TfLabel}" />
-                            <TextBlock x:Name="ActualLevel" Text="Level 2"
+                            <TextBlock x:Name="ActualLevel" Text="—"
                                        HorizontalAlignment="Right" FontSize="13"
                                        Foreground="{ThemeResource TfTextSecondaryBrush}" />
                         </Grid>
@@ -170,7 +214,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <TextBlock Text="Right-click a handle to delete it."
+                        <TextBlock Text="Drag the step horizontally to move where the fan boosts."
                                    FontSize="10.5" TextWrapping="Wrap"
                                    Foreground="{ThemeResource TfTextTertiaryBrush}" />
                     </StackPanel>

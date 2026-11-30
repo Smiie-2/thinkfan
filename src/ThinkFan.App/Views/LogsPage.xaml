@@ -21,9 +21,9 @@
 
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
                         VerticalAlignment="Center">
-                <ToggleButton x:Name="CsvToggle" Content="CSV logging" IsChecked="False" />
+                <ToggleButton x:Name="CsvToggle" Content="CSV logging" IsChecked="False" IsEnabled="False" />
                 <Button Content="Open folder" IsEnabled="False" />
-                <Button Content="Clear" />
+                <Button Content="Clear" IsEnabled="False" />
             </StackPanel>
         </Grid>
 
@@ -83,8 +83,9 @@
                     </ListView.ItemTemplate>
                 </ListView>
 
-                <TextBlock Grid.Row="1" Text="Log stream starts once the ThinkFan service is connected (phase 3)."
+                <TextBlock Grid.Row="1" Text="Not implemented in this build — the ThinkFan service keeps its event log in Windows Event Viewer (Windows Logs → Application)."
                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextWrapping="Wrap" MaxWidth="640" TextAlignment="Center"
                            FontSize="12"
                            Foreground="{ThemeResource TfTextTertiaryBrush}" />
             </Grid>

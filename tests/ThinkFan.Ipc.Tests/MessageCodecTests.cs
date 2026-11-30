@@ -12,10 +12,12 @@ public sealed class MessageCodecTests
         IpcMessage[] messages =
         [
             new HelloMessage("ThinkFan.UI", 1),
-            new StatusMessage("Smart", 4, 3200, [42.5, 55], "service"),
+            new StatusMessage("smart", 2, 2100, [54, 52], "bios", "balanced", true, true, true, null, 54, 54,
+                new Dictionary<string, int> { ["silent"] = 64, ["balanced"] = 56, ["performance"] = 48 }, 56),
             new SetModeMessage(FanMode.Manual),
             new SetLevelMessage(6),
             new SetProfileMessage("balanced"),
+            new SetThresholdMessage("balanced", 62),
             new HeartbeatMessage(123456),
             new AckMessage("req-1"),
             new ErrorMessage("denied", "not allowed", "req-2")

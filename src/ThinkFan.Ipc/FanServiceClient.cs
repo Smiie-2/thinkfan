@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Runtime.Versioning;
+using System.Security.Principal;
 
 namespace ThinkFan.Ipc;
 
@@ -14,6 +15,16 @@ public sealed class FanServiceClient : IDisposable
 
     [SupportedOSPlatform("windows")]
     public FanServiceClient() : this(LocalServicePipe.CreateClient, LocalServicePipe.IsSystemOwned) { }
+
+    /// <summary>
+    /// Client for the packaged-app verification harness: an explicitly named pipe whose owner must
+    /// equal <paramref name="expectedOwner"/>. The release app only reaches this through its
+    /// guarded <c>--fixture-pipe</c> switch.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    public static FanServiceClient ForFixture(string pipeName, SecurityIdentifier expectedOwner) =>
+        new(() => LocalServicePipe.CreateClientFor(pipeName),
+            pipe => LocalServicePipe.OwnerOf(pipe)?.Value == expectedOwner.Value);
 
     internal FanServiceClient(Func<NamedPipeClientStream> newPipe, Func<NamedPipeClientStream, bool> verify)
     { _newPipe = newPipe; _verify = verify; }

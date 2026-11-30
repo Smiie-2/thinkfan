@@ -24,6 +24,7 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
     private string? _fault, _blocking;
     private bool _thermalBoost;
     private TimeSpan? _rpmLowSince;
+    private readonly Dictionary<string, int> _thresholds = new(BoostThresholdPolicy.Defaults);
     private TimeSpan Now => clock?.Invoke() ?? TimeSpan.FromMilliseconds(Environment.TickCount64);
     private bool Pending => _asserted.HasValue || _attempted.HasValue;
     private bool HasLease => _connected && _heartbeat is { } last && Now - last < options.HeartbeatTimeout;
@@ -76,6 +77,14 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                 _mode = FanMode.Manual; _manualLevel = request.Level; break;
             case SetLevelMessage:
                 return new ErrorMessage("invalid-level", "Only levels 2 and 5 are supported.");
+            case SetThresholdMessage request when BoostThresholdPolicy.IsValid(request.Profile, request.ThresholdC):
+                _thresholds[request.Profile] = request.ThresholdC;
+                if (_mode != FanMode.Smart || request.Profile != _profile) return new AckMessage();
+                _thermalBoost = false; // re-evaluate against the new threshold immediately
+                break;
+            case SetThresholdMessage:
+                return new ErrorMessage("invalid-threshold",
+                    $"Boost threshold must be {BoostThresholdPolicy.MinC}–{BoostThresholdPolicy.MaxC} °C for Silent, Balanced, or Performance.");
             case SetModeMessage { Mode: FanMode.Smart or FanMode.Manual } request:
                 _mode = request.Mode; break;
             default:
@@ -106,7 +115,8 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
             sample?.Temperatures.Where(t => t.IsValid).Select(t => (double)t.Celsius!.Value).ToArray() ?? [], owner,
             _profile, sample is not null, options.EnableWrites && _blocking is null && sample is not null &&
                 (owner == "bios" || owner == "thinkfan") && sample.MaxTemperature < CriticalC,
-            options.EnableWrites, _blocking ?? _fault, sample?.CpuTemperature, sample?.MaxTemperature);
+            options.EnableWrites, _blocking ?? _fault, sample?.CpuTemperature, sample?.MaxTemperature,
+            new Dictionary<string, int>(_thresholds), _thresholds.GetValueOrDefault(_profile, BoostThresholdPolicy.Defaults[_profile]));
     }
 
     public void Maintain()
@@ -168,11 +178,9 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                 else _rpmLowSince = null;
                 if (!HasLease || !options.EnableWrites) return false;
 
-                var threshold = _mode == FanMode.Manual ? 65 : _profile switch
-                {
-                    "silent" => 64, "performance" => 48, _ => 56,
-                };
-                _thermalBoost = snapshot.MaxTemperature >= threshold - (_thermalBoost ? 4 : 0);
+                var threshold = _mode == FanMode.Manual ? BoostThresholdPolicy.ManualBoostC
+                    : _thresholds.GetValueOrDefault(_profile, BoostThresholdPolicy.Defaults[_profile]);
+                _thermalBoost = snapshot.MaxTemperature >= threshold - (_thermalBoost ? BoostThresholdPolicy.HysteresisC : 0);
                 var level = _thermalBoost || (_mode == FanMode.Manual && _manualLevel == 5) ? 5 : 2;
                 if (_asserted == level) return true;
                 // A process may have appeared since the sample. Any failure now leaves no new takeover.

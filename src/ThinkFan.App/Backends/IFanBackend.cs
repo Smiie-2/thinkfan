@@ -3,51 +3,46 @@ using ThinkFan.App.Models;
 namespace ThinkFan.App.Backends;
 
 /// <summary>
-/// The single seam between the UI and whatever actually owns the fan.
-/// <para>
-/// Phase 2 ships <see cref="SimulatedFanBackend"/>. Phase 3+ replaces it with an IPC client to
-/// ThinkFan.Service (JSON lines over a named pipe), which in turn wraps ThinkFan.Core. The UI
-/// never references the EC, PawnIO, or any driver — it only sees this interface.
-/// </para>
+/// The single seam between the UI and whatever owns the fan. The shipping app has exactly one
+/// implementation, <see cref="ServiceFanBackend"/>, which speaks the local named-pipe protocol to
+/// ThinkFan.Service. No simulator ships in Release and there is no silent fallback: when the
+/// service is missing the UI shows a disconnected state instead of inventing telemetry.
 /// </summary>
 public interface IFanBackend : IAsyncDisposable
 {
-    /// <summary>Human-readable backend name shown in Settings (e.g. "Simulator", "ThinkFan Service").</summary>
+    /// <summary>Human-readable backend name shown in Settings (e.g. "ThinkFan Service").</summary>
     string DisplayName { get; }
 
-    /// <summary>True when this backend touches real hardware. Always false for the simulator.</summary>
-    bool IsSimulated { get; }
+    /// <summary>True once a status frame has been received from the service.</summary>
+    bool IsConnected { get; }
 
-    /// <summary>Start streaming telemetry. Safe to call once.</summary>
+    /// <summary>Explains why the link is down (or the last service error), when there is one.</summary>
+    string? ConnectionError { get; }
+
+    /// <summary>Start the background connect/heartbeat/poll loop. Safe to call once.</summary>
     Task StartAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Fires roughly once per second with the current sensor/fan state.
-    /// Raised on a background thread — marshal to the UI dispatcher before touching controls.
-    /// </summary>
+    /// <summary>Fires about once per second with the current service state, on a background thread.</summary>
     event EventHandler<TelemetrySnapshot>? TelemetryUpdated;
+
+    /// <summary>Fires when the link state or last error changes.</summary>
+    event EventHandler? ConnectionChanged;
 
     /// <summary>The most recent snapshot, or null before the first poll.</summary>
     TelemetrySnapshot? Latest { get; }
 
-    /// <summary>Select BIOS / Smart / Manual.</summary>
-    Task SetModeAsync(ControlMode mode, CancellationToken cancellationToken = default);
+    /// <summary>Select BIOS / Smart / Manual. Returns the service's error message, or null on success.</summary>
+    Task<string?> SetModeAsync(ControlMode mode, CancellationToken cancellationToken = default);
 
-    /// <summary>Fix the fan at a level 0-7 (implies <see cref="ControlMode.Manual"/>).</summary>
-    Task SetManualLevelAsync(int level, CancellationToken cancellationToken = default);
+    /// <summary>Fix the fan at level 2 or 5 (implies <see cref="ControlMode.Manual"/>).</summary>
+    Task<string?> SetManualLevelAsync(int level, CancellationToken cancellationToken = default);
 
-    /// <summary>Activate a profile by id; applies its curve and preferred mode.</summary>
-    Task ActivateProfileAsync(string profileId, CancellationToken cancellationToken = default);
+    /// <summary>Activate a built-in profile by id; the service follows its threshold in Smart mode.</summary>
+    Task<string?> ActivateProfileAsync(string profileId, CancellationToken cancellationToken = default);
 
-    /// <summary>Push edited curve points for a profile into the engine.</summary>
-    Task UpdateCurveAsync(string profileId, IReadOnlyList<CurvePoint> points, CancellationToken cancellationToken = default);
+    /// <summary>Change a built-in profile's boost threshold in °C through validated IPC.</summary>
+    Task<string?> SetThresholdAsync(string profileId, int thresholdC, CancellationToken cancellationToken = default);
 
-    /// <summary>List the profiles the backend knows about.</summary>
+    /// <summary>List the profiles the service knows about, with their effective thresholds.</summary>
     Task<IReadOnlyList<FanProfile>> GetProfilesAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Create a copy of a profile. Returns the new profile.</summary>
-    Task<FanProfile> DuplicateProfileAsync(string profileId, string newName, CancellationToken cancellationToken = default);
-
-    /// <summary>Arm/disarm the failsafe (max fan at <see cref="FanSafety.ThresholdC"/>).</summary>
-    Task SetFailsafeArmedAsync(bool armed, CancellationToken cancellationToken = default);
 }

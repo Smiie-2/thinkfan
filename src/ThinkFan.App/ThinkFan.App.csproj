@@ -17,9 +17,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <ApplicationIcon />
-    <Version>0.2.0</Version>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <StartupObject>ThinkFan.App.Program</StartupObject>
+    <Version>0.4.0</Version>
     <Product>ThinkFan</Product>
-    <Description>ThinkFan — fan control UI (simulated backend)</Description>
+    <Description>ThinkFan — fan control dashboard for the ThinkPad E14 Gen 6 (live service backend)</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,6 +30,10 @@
          MrtCore.PriGen fails on a plain dotnet CLI box. -->
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261102100" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ThinkFan.Ipc\ThinkFan.Ipc.csproj" />
   </ItemGroup>
 
 </Project>

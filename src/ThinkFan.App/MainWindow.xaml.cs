@@ -34,14 +34,17 @@ public sealed partial class MainWindow : Window
 
         TryResizeAndCenter(1180, 820);
 
-        // Build the view model on the UI thread; the simulator polls on its own timer.
+        // Real service backend; the UI never falls back to a simulator. The only alternative is
+        // the packaging verification harness pointing at a private fixture pipe.
         var ui = new DispatcherQueueUiDispatcher(_dispatcher);
-        _vm = new ShellViewModel(new SimulatedFanBackend(), ui);
+        var session = App.CreateFixtureSession();
+        IFanBackend backend = session is null ? new ServiceFanBackend() : new ServiceFanBackend(session);
+        _vm = new ShellViewModel(backend, ui);
         RootGrid.DataContext = _vm;
-        Bindings.Update();
 
         _vm.Dashboard.PropertyChanged += OnDashboardPropertyChanged;
         _vm.Profiles.ProfilesChanged += async (_, _) => await RefreshQuickProfilesAsync();
+        _vm.Backend.ConnectionChanged += (_, _) => _dispatcher.TryEnqueue(UpdateBackendBadge);
 
         ContentFrame.Navigate(typeof(Views.DashboardPage), _vm);
 
@@ -55,9 +58,11 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        UpdateBackendBadge();
         await _vm.InitializeAsync();
         _vm.Dashboard.LoadProfiles(await _vm.Backend.GetProfilesAsync());
         UpdateStatePill();
+        UpdateBackendBadge();
     }
 
     private async Task RefreshQuickProfilesAsync()
@@ -94,7 +99,8 @@ public sealed partial class MainWindow : Window
 
     private void OnDashboardPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(DashboardViewModel.Owner) or nameof(DashboardViewModel.OwnerText))
+        if (e.PropertyName is nameof(DashboardViewModel.Owner) or nameof(DashboardViewModel.OwnerText)
+            or nameof(DashboardViewModel.TelemetryValid))
         {
             if (_dispatcher.HasThreadAccess)
             {
@@ -105,6 +111,20 @@ public sealed partial class MainWindow : Window
                 _dispatcher.TryEnqueue(UpdateStatePill);
             }
         }
+    }
+
+    private void UpdateBackendBadge()
+    {
+        if (_vm is null)
+        {
+            return;
+        }
+
+        var connected = _vm.Backend.IsConnected;
+        BackendBadgeText.Text = connected ? "SERVICE OK" : "NO SERVICE";
+        BackendDot.Fill = (Brush)Application.Current.Resources[connected ? "TfCoolBrush" : "TfHotBrush"];
+        ToolTipService.SetToolTip(BackendBadgeText, _vm.Backend.ConnectionError ??
+            (connected ? "ThinkFan service connected" : "ThinkFan service not connected"));
     }
 
     private void UpdateStatePill()
@@ -122,7 +142,8 @@ public sealed partial class MainWindow : Window
             {
                 Models.ControlOwner.Bios => "TfPillBiosBrush",
                 Models.ControlOwner.ThinkFan => "TfCoolBrush",
-                _ => "TfHotBrush",
+                Models.ControlOwner.Failsafe => "TfHotBrush",
+                _ => "TfTextTertiaryBrush",
             }];
 
         var bg = (Brush)Application.Current.Resources[
@@ -130,7 +151,8 @@ public sealed partial class MainWindow : Window
             {
                 Models.ControlOwner.Bios => "TfPillBiosBgBrush",
                 Models.ControlOwner.ThinkFan => "TfPillAppBgBrush",
-                _ => "TfPillFailsafeBgBrush",
+                Models.ControlOwner.Failsafe => "TfPillFailsafeBgBrush",
+                _ => "TfCardBackgroundBrush",
             }];
 
         StateDot.Fill = fill;

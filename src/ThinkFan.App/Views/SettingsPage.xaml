@@ -26,32 +26,34 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Spacing="1">
                             <TextBlock Text="Data source" FontSize="12.5" />
-                            <TextBlock Text="Simulator never touches hardware. The service backend requires ThinkFan.Service."
+                            <TextBlock Text="All readings come from ThinkFan.Service over the local named pipe. There is no simulator in this build and no offline fallback."
                                        FontSize="11" TextWrapping="Wrap" MaxWidth="520"
                                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
                         </StackPanel>
-                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="0"
-                                  IsEnabled="False">
-                            <ComboBoxItem Content="Simulator (default)" />
-                            <ComboBoxItem Content="ThinkFan Service (phase 3)" />
-                        </ComboBox>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock x:Name="BackendStateText" Text="Checking…" FontSize="12.5"
+                                       FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <TextBlock x:Name="BackendDetailText" Text="" FontSize="10.5"
+                                       TextWrapping="Wrap" TextAlignment="Right"
+                                       Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                        </StackPanel>
                     </Grid>
 
                     <Border Height="1" Background="{ThemeResource TfDividerBrush}" />
 
                     <Grid>
                         <StackPanel Spacing="1">
-                            <TextBlock Text="Simulated hardware" FontSize="12.5" />
+                            <TextBlock Text="Target hardware" FontSize="12.5" />
                             <TextBlock Text="ThinkPad E14 Gen 6 · 21M7 · single fan · EC R2JET48W 1.25"
                                        FontSize="11"
                                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
                         </StackPanel>
                         <Border HorizontalAlignment="Right" VerticalAlignment="Center"
-                                Background="{ThemeResource TfPillAppBgBrush}"
+                                Background="{ThemeResource TfPillBiosBgBrush}"
                                 CornerRadius="4" Padding="8,3,8,4">
-                            <TextBlock Text="NO HARDWARE" FontSize="9.5" FontWeight="SemiBold"
+                            <TextBlock Text="HARDWARE" FontSize="9.5" FontWeight="SemiBold"
                                        CharacterSpacing="60"
-                                       Foreground="{ThemeResource TfCoolBrush}" />
+                                       Foreground="{ThemeResource TfPillBiosBrush}" />
                         </Border>
                     </Grid>
                 </StackPanel>
@@ -106,8 +108,22 @@
 
                     <Grid>
                         <StackPanel Spacing="1">
+                            <TextBlock Text="Writes to the EC" FontSize="12.5" />
+                            <TextBlock Text="Whether the installed service allows level changes at all (installer -ReadOnly disables it)."
+                                       FontSize="11" TextWrapping="Wrap" MaxWidth="520"
+                                       Foreground="{ThemeResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <TextBlock x:Name="WritesText" Text="Unknown" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TfTextSecondaryBrush}" />
+                    </Grid>
+
+                    <Border Height="1" Background="{ThemeResource TfDividerBrush}" />
+
+                    <Grid>
+                        <StackPanel Spacing="1">
                             <TextBlock Text="Start with Windows" FontSize="12.5" />
-                            <TextBlock Text="Launch minimised to the tray when you sign in."
+                            <TextBlock Text="Not offered in this build — start the service and open the app manually."
                                        FontSize="11"
                                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
                         </StackPanel>
@@ -120,7 +136,7 @@
                     <Grid>
                         <StackPanel Spacing="1">
                             <TextBlock Text="Tray icon" FontSize="12.5" />
-                            <TextBlock Text="Quick profile switching from the notification area."
+                            <TextBlock Text="Not offered in this build."
                                        FontSize="11"
                                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
                         </StackPanel>
@@ -131,7 +147,7 @@
             </Border>
 
             <TextBlock x:Name="VersionText"
-                       Text="ThinkFan 0.2.0 · phase 2 (UI against simulator) · single fan"
+                       Text="ThinkFan 0.4.0 · live service build · single fan"
                        FontSize="11"
                        Foreground="{ThemeResource TfTextTertiaryBrush}" />
         </StackPanel>
