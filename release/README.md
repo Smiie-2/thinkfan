@@ -1,4 +1,4 @@
-# ThinkFan 0.4.0 — ThinkPad E14 Gen 6
+# ThinkFan 0.4.1 — ThinkPad E14 Gen 6
 
 **Windows x64 only.** This release accepts only model `21M7CTO1WW` with BIOS `R2JET48W(1.25 )`. It uses the single fan through the previously demonstrated Type2Classic / `LpcACPIEC` path. It does not install a driver, try Type1, or change security settings. The service and the WinUI 3 dashboard are real; there is no simulator in this package and the app has no offline fallback — if the service is not reachable the dashboard says so and shows no invented readings. The packaged app has a documented way to be driven against a private simulated pipe for verification only (`--fixture-pipe`); that path never ships as a user feature and cannot touch hardware.
 
@@ -12,7 +12,7 @@
 
 ## Install on the laptop
 
-Run **`ThinkFan-E14Gen6-0.4.0-Setup.exe`** on the ThinkPad E14 Gen 6 (`21M7CTO1WW`, BIOS `R2JET48W(1.25 )`).
+Run **`ThinkFan-E14Gen6-0.4.1-Setup.exe`** on the ThinkPad E14 Gen 6 (`21M7CTO1WW`, BIOS `R2JET48W(1.25 )`).
 
 The installer is **all-in-one and self-contained** — no separate .NET runtime, Windows App Runtime, or PawnIO download is required:
 
@@ -21,7 +21,7 @@ The installer is **all-in-one and self-contained** — no separate .NET runtime,
 - Official signed **`LpcACPIEC.bin`** (`0.2.12`, pinned SHA-256 `c38fd116e7aff4d1fdb0a494e296be0a6708e5a22fc72f14587442fb7f8f7906`)
 - Official signed **`PawnIO_setup.exe`** (`2.2.0.0`, installed silently if the PawnIO driver or `PawnIOLib.dll` is not already present; stages `PawnIOLib.dll` into `C:\Program Files\ThinkFan`)
 
-Before running `ThinkFan-E14Gen6-0.4.0-Setup.exe`:
+Before running `ThinkFan-E14Gen6-0.4.1-Setup.exe`:
 - Close TPFanControl / TPFanCtrl2 / ThinkPad Fan Control / FanControl completely, including tray apps or services. Do not disable Lenovo/Intel thermal protections.
 - Keep **Optional Read-only monitoring mode** unchecked for fan control, or check it during install to disable all EC fan writes (`control.mode = readonly`).
 

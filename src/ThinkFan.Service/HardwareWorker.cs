@@ -45,7 +45,7 @@ internal sealed class HardwareWorker(IHostApplicationLifetime lifetime, ILogger<
             using var ports = new PawnIoPortIo(EcPortLayout.Type2Classic, module, PawnIoPortIo.AcpiEcModuleSha256);
             using var transport = new AcpiEcTransport(ports, new EcTransportOptions
             {
-                Layouts = [EcPortLayout.Type2Classic], RequireOutputBufferFull = true,
+                Layouts = [EcPortLayout.Type2Classic], RequireOutputBufferFull = false,
                 FlagTimeout = TimeSpan.FromMilliseconds(45), MutexTimeout = TimeSpan.FromMilliseconds(150),
                 PollInterval = TimeSpan.FromMilliseconds(1),
             }, new EcMutexGate([@"Global\Access_EC", @"Global\Access_Thinkpad_EC", "Access_Thinkpad_EC"]));
