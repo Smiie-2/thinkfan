@@ -1,24 +1,20 @@
-using Microsoft.UI;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
 using ThinkFan.App.Models;
 using ThinkFan.Ipc;
-using Windows.Foundation;
-using Windows.UI;
-using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace ThinkFan.App.Controls;
 
 /// <summary>
-/// FanControl-style multi-point percentage curve editor.
+/// FanControl-style multi-point percentage curve editor rendered with Avalonia <see cref="DrawingContext"/>.
 /// X axis = temperature (20–120 °C), left Y axis = speed (0–100 %), right Y axis = translated
 /// ThinkPad EC levels (L0–L7 and DIS = 0x40). Left-click empty space adds a point, drag moves
 /// (TempC, Percent), right-click removes a point.
 /// </summary>
-public sealed partial class CurveEditor : UserControl
+public sealed class CurveEditor : Control
 {
     private const double PadLeft = 44;
     private const double PadRight = 38;
@@ -37,29 +33,16 @@ public sealed partial class CurveEditor : UserControl
 
     public CurveEditor()
     {
-        InitializeComponent();
-        SizeChanged += (_, _) => Redraw();
-        Loaded += (_, _) => Redraw();
+        ClipToBounds = true;
     }
 
-    /// <summary>Raised when the point list changes (drag end, add, or remove).</summary>
     public event EventHandler<(IReadOnlyList<CurvePoint> Points, int SelectedIndex)>? PointsChanged;
-
-    /// <summary>Raised when a different handle is selected.</summary>
     public event EventHandler<int>? SelectionChanged;
-
-    /// <summary>Raised continuously while dragging a handle so readouts update live.</summary>
     public event EventHandler<(int Index, double TempC, double Percent)>? PointDragging;
 
-    /// <summary>Live sensor temperature (°C) for the operating-point marker.</summary>
     public double CurrentTempC { get; set; } = 46;
-
-    /// <summary>False when the service has no valid temperature.</summary>
     public bool ShowCurrentMarker { get; set; }
-
-    /// <summary>The failsafe line temperature (100 °C).</summary>
     public double FailsafeTempC { get; set; } = FanSafety.ThresholdC;
-
     public IReadOnlyList<CurvePoint> Points => _points;
 
     public int SelectedIndex
@@ -71,7 +54,7 @@ public sealed partial class CurveEditor : UserControl
             if (_selectedIndex != clamped)
             {
                 _selectedIndex = clamped;
-                Redraw();
+                InvalidateVisual();
             }
         }
     }
@@ -81,47 +64,47 @@ public sealed partial class CurveEditor : UserControl
         _points.Clear();
         _points.AddRange(points.OrderBy(p => p.TempC).Select(p => p.Clone()));
         _selectedIndex = _points.Count == 0 ? -1 : Math.Clamp(selectedIndex, 0, _points.Count - 1);
-        Redraw();
+        InvalidateVisual();
     }
 
-    public void Redraw()
-    {
-        var w = Host.ActualWidth;
-        var h = Host.ActualHeight;
-        if (w < 120 || h < 100)
-        {
-            return;
-        }
+    public void Redraw() => InvalidateVisual();
 
-        Host.Children.Clear();
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+
+        var w = Bounds.Width;
+        var h = Bounds.Height;
+        if (w < 120 || h < 100) return;
 
         var plotW = w - PadLeft - PadRight;
         var plotH = h - PadTop - PadBottom;
-        if (plotW <= 20 || plotH <= 20)
-        {
-            return;
-        }
+        if (plotW <= 20 || plotH <= 20) return;
 
-        var gridBrush = Res("TfGridBrush");
-        var textBrush = Res("TfTextTertiaryBrush");
-        var accentBrush = Res("TfAccentBrush");
-        var coolBrush = Res("TfCoolBrush");
+        // Transparent hit-test surface
+        context.FillRectangle(Brushes.Transparent, new Rect(0, 0, w, h));
+
+        var gridBrush = App.GetBrush("TfGridBrush");
+        var textBrush = App.GetBrush("TfTextTertiaryBrush");
+        var accentBrush = App.GetBrush("TfAccentBrush");
+        var coolBrush = App.GetBrush("TfCoolBrush");
+        var hotBrush = App.GetBrush("TfHotBrush");
+        var primaryTextBrush = App.GetBrush("TfTextPrimaryBrush");
+        var cardStrongBrush = App.GetBrush("TfCardBackgroundStrongBrush");
+
+        var solidGridPen = new Pen(gridBrush, 1);
+        var dashedGridPen = new Pen(gridBrush, 1, new DashStyle([3, 4], 0));
+        var typeface = new Typeface(FontFamily.Default);
 
         // ---- Left Y grid + percentage labels (0..100 %) ----
         for (var pct = 0; pct <= 100; pct += 10)
         {
             var y = YForPercent(pct, plotH);
-            Host.Children.Add(new Line
-            {
-                X1 = PadLeft, X2 = PadLeft + plotW, Y1 = y, Y2 = y,
-                Stroke = gridBrush, StrokeThickness = 1,
-                StrokeDashArray = pct is 0 or 100 ? null : [3, 4],
-                IsHitTestVisible = false,
-            });
+            context.DrawLine(pct is 0 or 100 ? solidGridPen : dashedGridPen,
+                new Point(PadLeft, y), new Point(PadLeft + plotW, y));
 
             var labelText = pct == 100 ? "100%" : $"{pct}";
-            Host.Children.Add(Label(labelText, 10, textBrush, 2, y - 7, PadLeft - 8, 14,
-                TextAlignment.Right));
+            DrawText(context, labelText, 10, textBrush, typeface, 2, y - 7, PadLeft - 8, TextAlignment.Right);
         }
 
         // ---- Right Y axis: translated EC levels (L0..L7, DIS) ----
@@ -129,48 +112,30 @@ public sealed partial class CurveEditor : UserControl
         {
             var pct = FanCurvePolicy.EcLevelToPercent(raw);
             var y = YForPercent(pct, plotH);
-            Host.Children.Add(Label(FanLevels.ShortLabel(raw), 9.5, textBrush,
-                PadLeft + plotW + 6, y - 7, PadRight - 8, 14, TextAlignment.Left));
+            DrawText(context, FanLevels.ShortLabel(raw), 9.5, textBrush, typeface,
+                PadLeft + plotW + 6, y - 7, PadRight - 8, TextAlignment.Left);
         }
 
         // ---- X grid + temp labels (20..120 °C) ----
         for (var t = 20; t <= 120; t += 10)
         {
             var x = XFor(t, plotW);
-            Host.Children.Add(new Line
-            {
-                X1 = x, X2 = x, Y1 = PadTop, Y2 = PadTop + plotH,
-                Stroke = gridBrush, StrokeThickness = 1,
-                StrokeDashArray = [3, 4],
-                IsHitTestVisible = false,
-            });
-
+            context.DrawLine(dashedGridPen, new Point(x, PadTop), new Point(x, PadTop + plotH));
             var xText = t == 120 ? "120°" : $"{t}";
-            Host.Children.Add(Label(xText, 10, textBrush, x - 16, PadTop + plotH + 5, 32, 14,
-                TextAlignment.Center));
+            DrawText(context, xText, 10, textBrush, typeface, x - 16, PadTop + plotH + 5, 32, TextAlignment.Center);
         }
 
         // ---- Failsafe band above critical threshold ----
         var fsX = XFor(FailsafeTempC, plotW);
-        Host.Children.Add(new Rectangle
+        var fsBandW = Math.Max(0, PadLeft + plotW - fsX);
+        if (fsBandW > 0)
         {
-            Width = Math.Max(0, PadLeft + plotW - fsX),
-            Height = plotH,
-            Fill = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0x6B, 0x5C)),
-            Margin = new Thickness(fsX, PadTop, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            IsHitTestVisible = false,
-        });
+            context.FillRectangle(new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0x6B, 0x5C)),
+                new Rect(fsX, PadTop, fsBandW, plotH));
+        }
 
-        Host.Children.Add(new Line
-        {
-            X1 = fsX, X2 = fsX, Y1 = PadTop, Y2 = PadTop + plotH,
-            Stroke = Res("TfHotBrush"),
-            StrokeThickness = 1.3,
-            StrokeDashArray = [4, 4],
-            IsHitTestVisible = false,
-        });
+        context.DrawLine(new Pen(hotBrush, 1.3, new DashStyle([4, 4], 0)),
+            new Point(fsX, PadTop), new Point(fsX, PadTop + plotH));
 
         var fsText = $"{FailsafeTempC:0} °C failsafe";
         const double fsTextW = 100.0;
@@ -183,109 +148,79 @@ public sealed partial class CurveEditor : UserControl
             fsBoxW = fsTextW;
             fsAlign = TextAlignment.Right;
         }
-
-        Host.Children.Add(Label(fsText, 9.5, Res("TfHotBrush"),
-            fsLabelLeft, PadTop + plotH - 18, fsBoxW, 14, fsAlign));
+        DrawText(context, fsText, 9.5, hotBrush, typeface, fsLabelLeft, PadTop + plotH - 18, fsBoxW, fsAlign);
 
         if (_points.Count >= 1)
         {
             var dtos = _points.Select(p => p.ToDto()).ToArray();
 
             // ---- Translated EC discrete step preview ----
-            var stepGeo = new PathGeometry();
-            var firstLvlPct = FanCurvePolicy.EcLevelToPercent(FanCurvePolicy.PercentToEcLevel(dtos[0].Percent));
-            var stepFig = new PathFigure
+            var stepGeo = new StreamGeometry();
+            using (var sg = stepGeo.Open())
             {
-                StartPoint = new Point(PadLeft, YForPercent(firstLvlPct, plotH)),
-                IsClosed = false,
-                IsFilled = false,
-            };
-            var prevLvlPct = firstLvlPct;
-            for (var temp = MinTemp; temp <= MaxTemp; temp += 0.5)
-            {
-                var lvlPct = FanCurvePolicy.EcLevelToPercent(
-                    FanCurvePolicy.PercentToEcLevel(FanCurvePolicy.EvaluatePercent(dtos, temp)));
-                if (Math.Abs(lvlPct - prevLvlPct) > 0.01)
+                var firstLvlPct = FanCurvePolicy.EcLevelToPercent(FanCurvePolicy.PercentToEcLevel(dtos[0].Percent));
+                sg.BeginFigure(new Point(PadLeft, YForPercent(firstLvlPct, plotH)), false);
+                var prevLvlPct = firstLvlPct;
+                for (var temp = MinTemp; temp <= MaxTemp; temp += 0.5)
                 {
-                    var sx = XFor(temp, plotW);
-                    stepFig.Segments.Add(new LineSegment { Point = new Point(sx, YForPercent(prevLvlPct, plotH)) });
-                    stepFig.Segments.Add(new LineSegment { Point = new Point(sx, YForPercent(lvlPct, plotH)) });
-                    prevLvlPct = lvlPct;
+                    var lvlPct = FanCurvePolicy.EcLevelToPercent(
+                        FanCurvePolicy.PercentToEcLevel(FanCurvePolicy.EvaluatePercent(dtos, temp)));
+                    if (Math.Abs(lvlPct - prevLvlPct) > 0.01)
+                    {
+                        var sx = XFor(temp, plotW);
+                        sg.LineTo(new Point(sx, YForPercent(prevLvlPct, plotH)));
+                        sg.LineTo(new Point(sx, YForPercent(lvlPct, plotH)));
+                        prevLvlPct = lvlPct;
+                    }
                 }
+                sg.LineTo(new Point(PadLeft + plotW, YForPercent(prevLvlPct, plotH)));
+                sg.EndFigure(false);
             }
-
-            stepFig.Segments.Add(new LineSegment { Point = new Point(PadLeft + plotW, YForPercent(prevLvlPct, plotH)) });
-            stepGeo.Figures.Add(stepFig);
-
-            Host.Children.Add(new Path
+            using (context.PushOpacity(0.55))
             {
-                Data = stepGeo,
-                Stroke = coolBrush,
-                StrokeThickness = 1.2,
-                StrokeDashArray = [2, 2],
-                Opacity = 0.55,
-                IsHitTestVisible = false,
-            });
+                context.DrawGeometry(null, new Pen(coolBrush, 1.2, new DashStyle([2, 2], 0)), stepGeo);
+            }
 
             // ---- Filled area under piecewise-linear % curve ----
-            var areaGeo = new PathGeometry();
             var bottomY = PadTop + plotH;
-            var areaFig = new PathFigure
+            var areaGeo = new StreamGeometry();
+            using (var ag = areaGeo.Open())
             {
-                StartPoint = new Point(PadLeft, bottomY),
-                IsClosed = true,
-                IsFilled = true,
-            };
-            areaFig.Segments.Add(new LineSegment { Point = new Point(PadLeft, YForPercent(_points[0].Percent, plotH)) });
-            foreach (var p in _points)
-            {
-                areaFig.Segments.Add(new LineSegment { Point = new Point(XFor(p.TempC, plotW), YForPercent(p.Percent, plotH)) });
-            }
-
-            areaFig.Segments.Add(new LineSegment { Point = new Point(PadLeft + plotW, YForPercent(_points[^1].Percent, plotH)) });
-            areaFig.Segments.Add(new LineSegment { Point = new Point(PadLeft + plotW, bottomY) });
-            areaGeo.Figures.Add(areaFig);
-
-            Host.Children.Add(new Path
-            {
-                Data = areaGeo,
-                Fill = new LinearGradientBrush
+                ag.BeginFigure(new Point(PadLeft, bottomY), true);
+                ag.LineTo(new Point(PadLeft, YForPercent(_points[0].Percent, plotH)));
+                foreach (var p in _points)
                 {
-                    StartPoint = new Point(0, 0),
-                    EndPoint = new Point(0, 1),
-                    GradientStops =
-                    {
-                        new GradientStop { Color = Color.FromArgb(0x36, 0x5C, 0xA9, 0xFF), Offset = 0 },
-                        new GradientStop { Color = Color.FromArgb(0x04, 0x5C, 0xA9, 0xFF), Offset = 1 },
-                    },
+                    ag.LineTo(new Point(XFor(p.TempC, plotW), YForPercent(p.Percent, plotH)));
+                }
+                ag.LineTo(new Point(PadLeft + plotW, YForPercent(_points[^1].Percent, plotH)));
+                ag.LineTo(new Point(PadLeft + plotW, bottomY));
+                ag.EndFigure(true);
+            }
+            var areaFill = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(0x36, 0x5C, 0xA9, 0xFF), 0),
+                    new GradientStop(Color.FromArgb(0x04, 0x5C, 0xA9, 0xFF), 1),
                 },
-                IsHitTestVisible = false,
-            });
+            };
+            context.DrawGeometry(areaFill, null, areaGeo);
 
             // ---- Piecewise-linear % curve line ----
-            var lineGeo = new PathGeometry();
-            var lineFig = new PathFigure
+            var lineGeo = new StreamGeometry();
+            using (var lg = lineGeo.Open())
             {
-                StartPoint = new Point(PadLeft, YForPercent(_points[0].Percent, plotH)),
-                IsClosed = false,
-                IsFilled = false,
-            };
-            foreach (var p in _points)
-            {
-                lineFig.Segments.Add(new LineSegment { Point = new Point(XFor(p.TempC, plotW), YForPercent(p.Percent, plotH)) });
+                lg.BeginFigure(new Point(PadLeft, YForPercent(_points[0].Percent, plotH)), false);
+                foreach (var p in _points)
+                {
+                    lg.LineTo(new Point(XFor(p.TempC, plotW), YForPercent(p.Percent, plotH)));
+                }
+                lg.LineTo(new Point(PadLeft + plotW, YForPercent(_points[^1].Percent, plotH)));
+                lg.EndFigure(false);
             }
-
-            lineFig.Segments.Add(new LineSegment { Point = new Point(PadLeft + plotW, YForPercent(_points[^1].Percent, plotH)) });
-            lineGeo.Figures.Add(lineFig);
-
-            Host.Children.Add(new Path
-            {
-                Data = lineGeo,
-                Stroke = accentBrush,
-                StrokeThickness = 2.2,
-                StrokeLineJoin = PenLineJoin.Round,
-                IsHitTestVisible = false,
-            });
+            context.DrawGeometry(null, new Pen(accentBrush, 2.2, lineJoin: PenLineJoin.Round), lineGeo);
 
             // ---- Live operating-point ring on curve ----
             if (ShowCurrentMarker)
@@ -296,35 +231,18 @@ public sealed partial class CurveEditor : UserControl
                 var nowX = XFor(clampedTemp, plotW);
                 var nowY = YForPercent(nowPct, plotH);
 
-                Host.Children.Add(new Line
+                using (context.PushOpacity(0.65))
                 {
-                    X1 = nowX, X2 = nowX, Y1 = PadTop, Y2 = PadTop + plotH,
-                    Stroke = coolBrush,
-                    StrokeThickness = 1.0,
-                    StrokeDashArray = [2, 3],
-                    Opacity = 0.65,
-                    IsHitTestVisible = false,
-                });
+                    context.DrawLine(new Pen(coolBrush, 1.0, new DashStyle([2, 3], 0)),
+                        new Point(nowX, PadTop), new Point(nowX, PadTop + plotH));
+                }
 
-                const double ringR = 8.0;
-                Host.Children.Add(new Ellipse
-                {
-                    Width = ringR * 2,
-                    Height = ringR * 2,
-                    Stroke = Res("TfTextPrimaryBrush"),
-                    StrokeThickness = 1.6,
-                    StrokeDashArray = [2, 2],
-                    Fill = new SolidColorBrush(Colors.Transparent),
-                    Margin = new Thickness(nowX - ringR, nowY - ringR, 0, 0),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    IsHitTestVisible = false,
-                });
+                context.DrawEllipse(null, new Pen(primaryTextBrush, 1.6, new DashStyle([2, 2], 0)),
+                    new Point(nowX, nowY), 8.0, 8.0);
 
                 var readout = $"{CurrentTempC:0}° · {nowPct:0}% → {FanLevels.ShortLabel(nowLvl)}";
-                Host.Children.Add(Label(readout, 10, coolBrush,
-                    Math.Clamp(nowX - 52, PadLeft, PadLeft + plotW - 110), PadTop + 2, 110, 14,
-                    TextAlignment.Center));
+                DrawText(context, readout, 10, coolBrush, typeface,
+                    Math.Clamp(nowX - 52, PadLeft, PadLeft + plotW - 110), PadTop + 2, 110, TextAlignment.Center);
             }
         }
 
@@ -340,68 +258,40 @@ public sealed partial class CurveEditor : UserControl
 
             if (isSelected)
             {
-                Host.Children.Add(new Ellipse
+                using (context.PushOpacity(0.45))
                 {
-                    Width = (r + 3) * 2,
-                    Height = (r + 3) * 2,
-                    Stroke = accentBrush,
-                    StrokeThickness = 1.2,
-                    Opacity = 0.45,
-                    Margin = new Thickness(cx - r - 3, cy - r - 3, 0, 0),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    IsHitTestVisible = false,
-                });
+                    context.DrawEllipse(null, new Pen(accentBrush, 1.2), new Point(cx, cy), r + 3, r + 3);
+                }
             }
 
-            var handle = new Ellipse
-            {
-                Width = r * 2,
-                Height = r * 2,
-                Fill = isSelected || isDragging ? accentBrush : Res("TfCardBackgroundStrongBrush"),
-                Stroke = isSelected ? Res("TfTextPrimaryBrush") : accentBrush,
-                StrokeThickness = isSelected ? 2.0 : 1.8,
-                Margin = new Thickness(cx - r, cy - r, 0, 0),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Top,
-                IsHitTestVisible = false,
-            };
-
-            Host.Children.Add(handle);
+            context.DrawEllipse(
+                isSelected || isDragging ? accentBrush : cardStrongBrush,
+                new Pen(isSelected ? primaryTextBrush : accentBrush, isSelected ? 2.0 : 1.8),
+                new Point(cx, cy), r, r);
         }
     }
 
-    private int HitTestHandleIndex(Point pos, double plotW, double plotH)
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        var bestIdx = -1;
-        var bestDistSq = 16.0 * 16.0;
-        for (var i = 0; i < _points.Count; i++)
-        {
-            var dx = pos.X - XFor(_points[i].TempC, plotW);
-            var dy = pos.Y - YForPercent(_points[i].Percent, plotH);
-            var distSq = (dx * dx) + (dy * dy);
-            if (distSq <= bestDistSq)
-            {
-                bestDistSq = distSq;
-                bestIdx = i;
-            }
-        }
+        base.OnPointerPressed(e);
 
-        return bestIdx;
-    }
+        var point = e.GetCurrentPoint(this);
+        var plotW = Bounds.Width - PadLeft - PadRight;
+        var plotH = Bounds.Height - PadTop - PadBottom;
+        if (plotW <= 0 || plotH <= 0) return;
 
-    private void OnHostPointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        var point = e.GetCurrentPoint(Host);
         if (point.Properties.IsRightButtonPressed)
         {
-            return;
-        }
+            if (_points.Count <= FanCurvePolicy.MinPoints) return;
 
-        var plotW = Host.ActualWidth - PadLeft - PadRight;
-        var plotH = Host.ActualHeight - PadTop - PadBottom;
-        if (plotW <= 0 || plotH <= 0)
-        {
+            var rightHit = HitTestHandleIndex(point.Position, plotW, plotH);
+            if (rightHit < 0) return;
+
+            _points.RemoveAt(rightHit);
+            _selectedIndex = Math.Clamp(rightHit, 0, _points.Count - 1);
+            e.Handled = true;
+            InvalidateVisual();
+            RaiseChanged();
             return;
         }
 
@@ -411,18 +301,14 @@ public sealed partial class CurveEditor : UserControl
             _selectedIndex = hitIdx;
             _dragging = _points[hitIdx];
             _movedDuringDrag = false;
-            Host.CapturePointer(e.Pointer);
+            e.Pointer.Capture(this);
             e.Handled = true;
             SelectionChanged?.Invoke(this, _selectedIndex);
-            Redraw();
+            InvalidateVisual();
             return;
         }
 
-        // Click on empty plot space adds a new point
-        if (_points.Count >= FanCurvePolicy.MaxPoints)
-        {
-            return;
-        }
+        if (_points.Count >= FanCurvePolicy.MaxPoints) return;
 
         if (point.Position.X < PadLeft || point.Position.X > PadLeft + plotW ||
             point.Position.Y < PadTop || point.Position.Y > PadTop + plotH)
@@ -443,32 +329,25 @@ public sealed partial class CurveEditor : UserControl
         _selectedIndex = _points.IndexOf(added);
         _dragging = added;
         _movedDuringDrag = true;
-        Host.CapturePointer(e.Pointer);
+        e.Pointer.Capture(this);
         e.Handled = true;
-        Redraw();
+        InvalidateVisual();
         RaiseChanged();
     }
 
-    private void OnHostPointerMoved(object sender, PointerRoutedEventArgs e)
+    protected override void OnPointerMoved(PointerEventArgs e)
     {
-        if (_dragging is null || Host.PointerCaptures is null || Host.PointerCaptures.Count == 0)
-        {
-            return;
-        }
+        base.OnPointerMoved(e);
 
-        var pos = e.GetCurrentPoint(Host).Position;
-        var plotW = Host.ActualWidth - PadLeft - PadRight;
-        var plotH = Host.ActualHeight - PadTop - PadBottom;
-        if (plotW <= 0 || plotH <= 0)
-        {
-            return;
-        }
+        if (_dragging is null || !Equals(e.Pointer.Captured, this)) return;
+
+        var pos = e.GetPosition(this);
+        var plotW = Bounds.Width - PadLeft - PadRight;
+        var plotH = Bounds.Height - PadTop - PadBottom;
+        if (plotW <= 0 || plotH <= 0) return;
 
         var index = _points.IndexOf(_dragging);
-        if (index < 0)
-        {
-            return;
-        }
+        if (index < 0) return;
 
         var minTemp = index > 0 ? _points[index - 1].TempC + FanCurvePolicy.MinPointSpacingC : MinTemp;
         var maxTemp = index < _points.Count - 1 ? _points[index + 1].TempC - FanCurvePolicy.MinPointSpacingC : MaxTemp;
@@ -482,59 +361,45 @@ public sealed partial class CurveEditor : UserControl
             _dragging.TempC = newTemp;
             _dragging.Percent = newPct;
             PointDragging?.Invoke(this, (index, newTemp, newPct));
-            Redraw();
+            InvalidateVisual();
         }
 
         e.Handled = true;
     }
 
-    private void OnHostPointerReleased(object sender, PointerRoutedEventArgs e)
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        if (_dragging is null)
-        {
-            return;
-        }
+        base.OnPointerReleased(e);
 
-        Host.ReleasePointerCapture(e.Pointer);
+        if (_dragging is null) return;
+
+        e.Pointer.Capture(null);
         _dragging = null;
         e.Handled = true;
-        Redraw();
+        InvalidateVisual();
         if (_movedDuringDrag)
         {
             RaiseChanged();
         }
     }
 
-    private void OnHostRightTapped(object sender, RightTappedRoutedEventArgs e)
+    private int HitTestHandleIndex(Point pos, double plotW, double plotH)
     {
-        if (_points.Count <= FanCurvePolicy.MinPoints)
+        var bestIdx = -1;
+        var bestDistSq = 16.0 * 16.0;
+        for (var i = 0; i < _points.Count; i++)
         {
-            return;
+            var dx = pos.X - XFor(_points[i].TempC, plotW);
+            var dy = pos.Y - YForPercent(_points[i].Percent, plotH);
+            var distSq = (dx * dx) + (dy * dy);
+            if (distSq <= bestDistSq)
+            {
+                bestDistSq = distSq;
+                bestIdx = i;
+            }
         }
 
-        var plotW = Host.ActualWidth - PadLeft - PadRight;
-        var plotH = Host.ActualHeight - PadTop - PadBottom;
-        if (plotW <= 0 || plotH <= 0)
-        {
-            return;
-        }
-
-        var hitIdx = HitTestHandleIndex(e.GetPosition(Host), plotW, plotH);
-        if (hitIdx < 0)
-        {
-            return;
-        }
-
-        _points.RemoveAt(hitIdx);
-        _selectedIndex = Math.Clamp(hitIdx, 0, _points.Count - 1);
-        e.Handled = true;
-        Redraw();
-        RaiseChanged();
-    }
-
-    private void OnCanvasTapped(object sender, TappedRoutedEventArgs e)
-    {
-        // Handled in OnHostPointerPressed so click + drag works in a single gesture.
+        return bestIdx;
     }
 
     private void RaiseChanged() =>
@@ -564,20 +429,15 @@ public sealed partial class CurveEditor : UserControl
         return Math.Round(f * 100.0, 0);
     }
 
-    private static TextBlock Label(string text, double size, Brush brush, double x, double y,
-        double width, double height, TextAlignment align) => new()
+    private static void DrawText(
+        DrawingContext context, string text, double size, IBrush brush, Typeface typeface,
+        double x, double y, double width, TextAlignment align)
     {
-        Text = text,
-        FontSize = size,
-        Foreground = brush,
-        TextAlignment = align,
-        Width = width,
-        Height = height,
-        HorizontalAlignment = HorizontalAlignment.Left,
-        VerticalAlignment = VerticalAlignment.Top,
-        Margin = new Thickness(x, y, 0, 0),
-        IsHitTestVisible = false,
-    };
-
-    private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, brush)
+        {
+            MaxTextWidth = width,
+            TextAlignment = align,
+        };
+        context.DrawText(ft, new Point(x, y));
+    }
 }

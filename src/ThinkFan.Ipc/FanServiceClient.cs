@@ -7,55 +7,59 @@ namespace ThinkFan.Ipc;
 /// <summary>One serialized GUI connection. Commands are never replayed after a lost reply.</summary>
 public sealed class FanServiceClient : IDisposable
 {
-    private readonly Func<NamedPipeClientStream> _newPipe;
-    private readonly Func<NamedPipeClientStream, bool> _verify;
-    private NamedPipeClientStream? _pipe;
+    private readonly Func<ILocalIpcClient> _newClient;
+    private ILocalIpcClient? _client;
+    private Stream? _stream;
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(2);
-    public bool Connected => _pipe is not null;
+    public bool Connected => _stream is not null;
 
-    [SupportedOSPlatform("windows")]
-    public FanServiceClient() : this(LocalServicePipe.CreateClient, LocalServicePipe.IsSystemOwned) { }
+    public FanServiceClient() : this(LocalIpcDefaults.CreateDefaultClient) { }
 
     /// <summary>
-    /// Client for the packaged-app verification harness: an explicitly named pipe whose owner must
-    /// equal <paramref name="expectedOwner"/>. The release app only reaches this through its
-    /// guarded <c>--fixture-pipe</c> switch.
+    /// Client for the verification harness: an explicitly named pipe (Windows) or private Unix
+    /// socket (Linux) whose owner matches the current user.
     /// </summary>
+    public static FanServiceClient ForFixture(string endpointName) =>
+        new(() => LocalIpcDefaults.CreateFixtureClient(endpointName));
+
     [SupportedOSPlatform("windows")]
     public static FanServiceClient ForFixture(string pipeName, SecurityIdentifier expectedOwner) =>
-        new(() => LocalServicePipe.CreateClientFor(pipeName),
-            pipe => LocalServicePipe.OwnerOf(pipe)?.Value == expectedOwner.Value);
+        new(() => new WindowsPipeIpcClient(
+            () => LocalServicePipe.CreateClientFor(pipeName),
+            pipe => LocalServicePipe.OwnerOf(pipe)?.Value == expectedOwner.Value));
 
+    public FanServiceClient(Func<ILocalIpcClient> newClient) => _newClient = newClient;
+
+    [SupportedOSPlatform("windows")]
     internal FanServiceClient(Func<NamedPipeClientStream> newPipe, Func<NamedPipeClientStream, bool> verify)
-    { _newPipe = newPipe; _verify = verify; }
+        : this(() => new WindowsPipeIpcClient(newPipe, verify)) { }
 
     public async Task<StatusMessage> ConnectAsync(CancellationToken cancel = default)
     {
         Dispose();
-        _pipe = _newPipe();
+        _client = _newClient();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(Deadline);
-            await _pipe.ConnectAsync(timeout.Token);
-            if (!_verify(_pipe)) throw new UnauthorizedAccessException("The local pipe is not owned by the ThinkFan SYSTEM service.");
-            return await StatusAsync(cancel);
+            _stream = await _client.ConnectAsync(timeout.Token).ConfigureAwait(false);
+            return await StatusAsync(cancel).ConfigureAwait(false);
         }
         catch { Dispose(); throw; }
     }
 
     public async Task<StatusMessage> StatusAsync(CancellationToken cancel = default)
-        => await RequestAsync(new HelloMessage("ThinkFan Desktop"), cancel) as StatusMessage
+        => await RequestAsync(new HelloMessage("ThinkFan Desktop"), cancel).ConfigureAwait(false) as StatusMessage
            ?? throw new IpcProtocolException("Unexpected service status response.");
 
     public async Task HeartbeatAsync(CancellationToken cancel = default)
     {
-        if (await RequestAsync(new HeartbeatMessage(Environment.TickCount64), cancel) is not AckMessage)
+        if (await RequestAsync(new HeartbeatMessage(Environment.TickCount64), cancel).ConfigureAwait(false) is not AckMessage)
             throw new IpcProtocolException("Heartbeat was not acknowledged.");
     }
 
     public async Task<ErrorMessage?> CommandAsync(IpcMessage request, CancellationToken cancel = default)
-        => await RequestAsync(request, cancel) switch
+        => await RequestAsync(request, cancel).ConfigureAwait(false) switch
         {
             AckMessage => null, ErrorMessage error => error,
             _ => throw new IpcProtocolException("Unexpected command response."),
@@ -63,20 +67,22 @@ public sealed class FanServiceClient : IDisposable
 
     private async Task<IpcMessage> RequestAsync(IpcMessage request, CancellationToken cancel)
     {
-        var pipe = _pipe ?? throw new InvalidOperationException("The service is disconnected.");
+        var stream = _stream ?? throw new InvalidOperationException("The service is disconnected.");
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(Deadline);
-            await IpcPipe.WriteMessageAsync(pipe, request, timeout.Token);
-            return await IpcPipe.ReadMessageAsync(pipe, 16384, timeout.Token) ?? throw new EndOfStreamException();
+            await IpcPipe.WriteMessageAsync(stream, request, timeout.Token).ConfigureAwait(false);
+            return await IpcPipe.ReadMessageAsync(stream, 16384, timeout.Token).ConfigureAwait(false)
+                ?? throw new EndOfStreamException();
         }
         catch { Dispose(); throw; }
     }
 
     public void Dispose()
     {
-        _pipe?.Dispose();
-        _pipe = null;
+        _stream = null;
+        _client?.Dispose();
+        _client = null;
     }
 }

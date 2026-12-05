@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, ubuntu-latest ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build solution
+        run: dotnet build ThinkFan.sln -c Release -warnaserror
+
+      - name: Run test suite
+        run: dotnet test ThinkFan.sln -c Release --no-build --logger trx
+
+      - name: Probe offline smoke test
+        run: dotnet run --project src/ThinkFan.Probe -c Release --no-build -- --simulate --write-test --confirm-write-test --out ./artifacts/probe-smoke
+
+      - name: Fixture + App --check smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $fixture = Start-Process -FilePath "dotnet" -ArgumentList "run --project tests/ThinkFan.Fixture -c Release --no-build -- --pipe ci-win-smoke" -PassThru -NoNewWindow
+          try {
+            Start-Sleep -Seconds 3
+            dotnet run --project src/ThinkFan.App -c Release --no-build -- --fixture-pipe ci-win-smoke --check
+            if ($LASTEXITCODE -ne 0) { throw "App --check failed with $LASTEXITCODE" }
+          }
+          finally {
+            if (!$fixture.HasExited) { $fixture.Kill() }
+          }
+
+      - name: Fixture + App --check smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          dotnet run --project tests/ThinkFan.Fixture -c Release --no-build -- --pipe ci-lin-smoke &
+          FIXTURE_PID=$!
+          trap 'kill $FIXTURE_PID 2>/dev/null || true' EXIT
+          sleep 3
+          dotnet run --project src/ThinkFan.App -c Release --no-build -- --fixture-pipe ci-lin-smoke --check
+
+      - name: Build Linux packages (.tar.gz + .deb + Probe)
+        if: runner.os == 'Linux'
+        run: |
+          python3 release/BuildLinux.py --version 0.5.0 --skip-appimage
+          python3 release/BuildProbe.py --rid linux-x64 --version 0.5.0
+          dpkg-deb --info artifacts/thinkfan_0.5.0_amd64.deb
+
+      - name: Build Windows Probe ZIP
+        if: runner.os == 'Windows'
+        run: |
+          python release/BuildProbe.py --rid win-x64 --dotnet (Get-Command dotnet).Source --version 0.5.0

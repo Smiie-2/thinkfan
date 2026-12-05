@@ -1,0 +1,262 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:ThinkFan.App.Controls"
+             xmlns:models="using:ThinkFan.App.Models"
+             x:Class="ThinkFan.App.Views.CurvesView">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="26,6,30,20">
+        <StackPanel MaxWidth="1200" HorizontalAlignment="Stretch" Spacing="12">
+
+            <!-- Header -->
+            <Grid Margin="0,4,0,0" ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="1">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Fan curves" Classes="TfPageTitle" />
+                        <Border x:Name="DirtyBadge" IsVisible="False"
+                                Background="{DynamicResource TfPillFailsafeBgBrush}"
+                                CornerRadius="4" Padding="6,2,6,2" VerticalAlignment="Center">
+                            <TextBlock Text="UNSAVED" FontSize="9.5" FontWeight="SemiBold"
+                                       LetterSpacing="0.6"
+                                       Foreground="{DynamicResource TfWarmBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="Author a smooth % curve — the service translates it to ThinkPad EC levels 0–7 and Disengaged (0x40)."
+                               Classes="TfPageSubtitle" TextWrapping="Wrap" MaxWidth="540" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="Profile" Classes="TfCardCaption"
+                               VerticalAlignment="Center" />
+                    <ComboBox x:Name="ProfileCombo" MinWidth="140"
+                              PlaceholderText="Profile"
+                              AutomationProperties.AutomationId="ProfileCombo"
+                              SelectionChanged="OnProfileComboChanged">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:FanProfile">
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <Button x:Name="RevertButton" Content="Revert" Click="OnRevert"
+                            AutomationProperties.AutomationId="RevertCurveButton" />
+                    <Button x:Name="ResetButton" Content="Reset" Click="OnReset"
+                            AutomationProperties.AutomationId="ResetCurveButton" />
+                    <Button x:Name="SaveButton" Content="Save curve"
+                            Classes="accent"
+                            AutomationProperties.AutomationId="SaveCurveButton"
+                            Click="OnSave" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Body -->
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="256" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Graph card -->
+                <Border Grid.Column="0" Classes="TfCard" Padding="14,12,14,12">
+                    <Grid RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Top toolbar: legend + hysteresis -->
+                        <Grid Grid.Row="0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                                <TextBlock Text="Curve editor" Classes="TfCardTitle" FontSize="14" />
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Border Width="8" Height="3" CornerRadius="2" VerticalAlignment="Center"
+                                            Background="{DynamicResource TfAccentBrush}" />
+                                    <TextBlock Text="Curve" FontSize="10"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Border Width="8" Height="3" CornerRadius="2" VerticalAlignment="Center"
+                                            Background="{DynamicResource TfCoolBrush}" />
+                                    <TextBlock Text="EC" FontSize="10"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <TextBlock Text="Hysteresis" FontSize="10.5" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                <Border Background="{DynamicResource TfCardBackgroundStrongBrush}"
+                                        BorderBrush="{DynamicResource TfCardStrokeBrush}" BorderThickness="1"
+                                        CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="HysteresisText" Text="2 °C" FontSize="11"
+                                               FontFamily="Consolas, monospace" FontWeight="SemiBold" />
+                                </Border>
+                                <Button Content="-" Padding="6,2" MinWidth="26" HorizontalContentAlignment="Center" FontWeight="SemiBold"
+                                        AutomationProperties.AutomationId="HysteresisMinusButton"
+                                        Click="OnHysteresisMinus" />
+                                <Button Content="+" Padding="6,2" MinWidth="26" HorizontalContentAlignment="Center" FontWeight="SemiBold"
+                                        AutomationProperties.AutomationId="HysteresisPlusButton"
+                                        Click="OnHysteresisPlus" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Canvas -->
+                        <controls:CurveEditor x:Name="Editor" Grid.Row="1" Height="285"
+                                              AutomationProperties.AutomationId="CurveEditor" />
+
+                        <!-- Selected Point bar -->
+                        <Border Grid.Row="2" Background="{DynamicResource TfCardBackgroundStrongBrush}"
+                                BorderBrush="{DynamicResource TfCardStrokeBrush}" BorderThickness="1"
+                                CornerRadius="7" Padding="10,8">
+                            <StackPanel Spacing="7">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Selected point" FontSize="11.5"
+                                               FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" x:Name="SelectedEcText" Text="" FontSize="11.5"
+                                               FontFamily="Consolas, monospace" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TfAccentBrush}" />
+                                    <Button Grid.Column="2" x:Name="RemovePointBtn" Content="Remove"
+                                            Padding="10,2" FontSize="11"
+                                            AutomationProperties.AutomationId="RemovePointButton"
+                                            Click="OnRemovePoint" />
+                                </Grid>
+
+                                <Grid ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <TextBlock Text="Temp" FontSize="11" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                                        <Border Background="{DynamicResource TfCardBackgroundBrush}"
+                                                CornerRadius="4" Padding="8,3" MinWidth="54">
+                                            <TextBlock x:Name="SelectedTempText" Text="—" FontSize="11.5"
+                                                       FontFamily="Consolas, monospace" HorizontalAlignment="Center" />
+                                        </Border>
+                                        <Button x:Name="PointTempMinusBtn" Content="-" Padding="8,2" MinWidth="26"
+                                                HorizontalContentAlignment="Center"
+                                                AutomationProperties.AutomationId="PointTempMinus"
+                                                Click="OnTempMinus" />
+                                        <Button x:Name="PointTempPlusBtn" Content="+" Padding="8,2" MinWidth="26"
+                                                HorizontalContentAlignment="Center"
+                                                AutomationProperties.AutomationId="PointTempPlus"
+                                                Click="OnTempPlus" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <TextBlock Text="Speed" FontSize="11" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                                        <Border Background="{DynamicResource TfCardBackgroundBrush}"
+                                                CornerRadius="4" Padding="8,3" MinWidth="50">
+                                            <TextBlock x:Name="SelectedPercentText" Text="—" FontSize="11.5"
+                                                       FontFamily="Consolas, monospace" HorizontalAlignment="Center" />
+                                        </Border>
+                                        <Button x:Name="PointPercentMinusBtn" Content="-" Padding="8,2" MinWidth="26"
+                                                HorizontalContentAlignment="Center"
+                                                AutomationProperties.AutomationId="PointPercentMinus"
+                                                Click="OnPercentMinus" />
+                                        <Button x:Name="PointPercentPlusBtn" Content="+" Padding="8,2" MinWidth="26"
+                                                HorizontalContentAlignment="Center"
+                                                AutomationProperties.AutomationId="PointPercentPlus"
+                                                Click="OnPercentPlus" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="HintText" Grid.Row="3" FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                    </Grid>
+                </Border>
+
+                <!-- Side panel -->
+                <StackPanel Grid.Column="1" Spacing="12">
+                    <Border Classes="TfCard" Padding="14,12">
+                        <StackPanel Spacing="9">
+                            <TextBlock Text="LIVE" Classes="TfCardCaption" />
+
+                            <StackPanel Spacing="1">
+                                <TextBlock Text="CPU temperature" Classes="TfLabel" FontSize="11.5" />
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <TextBlock x:Name="LiveTemp" Text="—"
+                                               FontSize="28" FontWeight="SemiBold" />
+                                    <TextBlock Text="°C" FontSize="11.5"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}"
+                                               VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                            <Grid>
+                                <TextBlock Text="Curve target" Classes="TfLabel" FontSize="12" />
+                                <TextBlock x:Name="CurveLevel" Text="—"
+                                           HorizontalAlignment="Right" FontSize="12.5"
+                                           FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid>
+                                <TextBlock Text="Fan is at" Classes="TfLabel" FontSize="12" />
+                                <TextBlock x:Name="ActualLevel" Text="—"
+                                           HorizontalAlignment="Right" FontSize="12.5"
+                                           Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                            </Grid>
+
+                            <TextBlock x:Name="PointsSummary" FontSize="10.5"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="TfCard" Padding="14,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="POINTS" Classes="TfCardCaption" />
+
+                            <ItemsControl x:Name="PointList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:CurvePoint">
+                                        <Grid Margin="0,3" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" FontSize="11.5" FontFamily="Consolas, monospace"
+                                                       Text="{Binding TempLabel}"
+                                                       Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" FontSize="11.5" FontFamily="Consolas, monospace"
+                                                       Text="{Binding DetailLabel}"
+                                                       Foreground="{DynamicResource TfAccentBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

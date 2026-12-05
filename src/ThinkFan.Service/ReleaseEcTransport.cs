@@ -4,7 +4,7 @@ using ThinkFan.Core.Hardware;
 namespace ThinkFan.Service;
 
 /// <summary>Release wire-level limit: only 0x2F, levels 0–7, Disengaged (0x40), or BIOS auto (0x80), never fan select.</summary>
-public sealed class ReleaseEcTransport(IEcTransport inner, bool writes) : IEcTransport
+public sealed class ReleaseEcTransport(IEcTransport inner, bool writes) : IExclusiveEcTransport
 {
     public static ThinkPadFan CreateFan(IEcTransport inner, bool writes) => new(new ReleaseEcTransport(inner, writes),
         new ThinkPadFanOptions { UseDedicatedFanRegisters = true, ReadExtendedSensors = false, WriteAttempts = 1, AllowFullSpeedLevel = true });
@@ -19,6 +19,6 @@ public sealed class ReleaseEcTransport(IEcTransport inner, bool writes) : IEcTra
             throw new InvalidOperationException("EC write is outside the release allowlist.");
         inner.WriteByte(register, value);
     }
-    public T RunExclusive<T>(Func<T> operation) => inner is AcpiEcTransport ec ? ec.RunExclusive(operation) : operation();
+    public T RunExclusive<T>(Func<T> operation) => inner is IExclusiveEcTransport ec ? ec.RunExclusive(operation) : operation();
     public void Dispose() => inner.Dispose();
 }

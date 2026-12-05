@@ -1,5 +1,3 @@
-using System.Runtime.Versioning;
-
 namespace ThinkFan.Ipc;
 
 /// <summary>What the desktop client currently knows about the ThinkFan service.</summary>
@@ -32,8 +30,7 @@ public sealed class FanServiceSession : IDisposable
     private volatile ServiceConnectionState _state = ServiceConnectionState.Disconnected;
     private volatile string? _lastError;
 
-    /// <summary>Session against the installed system service. Windows only.</summary>
-    [SupportedOSPlatform("windows")]
+    /// <summary>Session against the installed system service.</summary>
     public FanServiceSession() : this(() => new FanServiceClient(), TimeSpan.FromSeconds(1)) { }
 
     /// <summary>Builds a session around a client factory (tests point this at a private fixture pipe).</summary>
@@ -68,7 +65,6 @@ public sealed class FanServiceSession : IDisposable
     }
 
     /// <summary>Connects once and returns the first status. Used by --check; starts no background loop.</summary>
-    [SupportedOSPlatform("windows")]
     public static StatusMessage Check()
     {
         using var client = new FanServiceClient();

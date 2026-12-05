@@ -2,23 +2,21 @@ using System.Runtime.Versioning;
 using System.Security.Principal;
 using ThinkFan.Core.Ec;
 using ThinkFan.Core.Simulation;
+using ThinkFan.Ipc;
 using ThinkFan.Service;
 
 namespace ThinkFan.Fixture;
 
 /// <summary>
-/// Verification harness for the packaged desktop app. Hosts the real <see cref="PipeWorker"/> and
-/// <see cref="FanSession"/> over a simulated Type2 EC on a private, caller-named pipe owned by the
-/// current user. It can never reach hardware: no PawnIO, no service registration, no ACL for
-/// SYSTEM. The packaged UI is pointed at it with <c>--fixture-pipe NAME</c>.
+/// Verification harness for the desktop app. Hosts the real <see cref="PipeWorker"/> and
+/// <see cref="FanSession"/> over a simulated Type2 EC on a private, caller-named pipe (Windows)
+/// or private Unix domain socket (Linux) owned by the current user.
 /// </summary>
-[SupportedOSPlatform("windows")]
 internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
-        if (!OperatingSystem.IsWindows()) return 2;
-        if (args.Length < 2 || args[0] != "--pipe")
+        if (args.Length < 2 || args[0] is not ("--pipe" or "--socket"))
         {
             Console.Error.WriteLine("usage: ThinkFan.Fixture --pipe NAME [--idle 54]");
             return 1;
@@ -27,7 +25,7 @@ internal static class Program
         var name = args[1];
         if (name.Length is < 5 or > 64 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
         {
-            Console.Error.WriteLine("invalid pipe name");
+            Console.Error.WriteLine("invalid endpoint name");
             return 1;
         }
 
@@ -41,16 +39,11 @@ internal static class Program
         using var timeout = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; timeout.Cancel(); };
 
-        using var identity = WindowsIdentity.GetCurrent();
-        var sid = identity.User!.Value;
-        var sddl = $"O:{sid}D:P(D;;GA;;;NU)(D;;GA;;;AN)(A;;0x0012019b;;;{sid})";
-        await using var pipe = ThinkFan.Ipc.LocalServicePipe.CreateNative(name, sddl);
+        await using var server = CreateServer(name);
 
         var ecu = new SimulatedEc(new SimulatedEcOptions { DttOverrideInterval = null, IdleTemperatureC = idle });
         using var ports = ecu.CreatePortIo(EcPortLayout.Type2Classic);
 
-        // In production the EC advances on its own; here a timer plays that role so the fan spins
-        // up (and RPM is real) instead of the service seeing a stuck 0 RPM and giving up.
         using var plantTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
         var plant = Task.Run(async () =>
         {
@@ -63,6 +56,7 @@ internal static class Program
             }
             catch (OperationCanceledException) { }
         });
+
         var ec = new AcpiEcTransport(ports, new EcTransportOptions
         {
             Layouts = [EcPortLayout.Type2Classic],
@@ -83,10 +77,46 @@ internal static class Program
         var worker = new PipeWorker(new FanSession(fan, options, () => null, Report), options, Report);
         Console.WriteLine($"READY {name} pid={Environment.ProcessId}");
         Console.Out.Flush();
-        try { await worker.RunAsync(pipe, timeout.Token); }
+        try { await worker.RunAsync(server, timeout.Token); }
         catch (OperationCanceledException) { }
         plantTimer.Dispose();
         try { await plant; } catch { }
         return 0;
+    }
+
+    private static ILocalIpcServer CreateServer(string name)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return CreateWindowsServer(name);
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return CreateLinuxServer(name);
+        }
+
+        throw new PlatformNotSupportedException("ThinkFan.Fixture supports Windows and Linux only.");
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static ILocalIpcServer CreateWindowsServer(string name)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var sid = identity.User!.Value;
+        var sddl = $"O:{sid}D:P(D;;GA;;;NU)(D;;GA;;;AN)(A;;0x0012019b;;;{sid})";
+        var pipe = LocalServicePipe.CreateNative(name, sddl);
+        return new WindowsPipeIpcServer(pipe);
+    }
+
+    [SupportedOSPlatform("linux")]
+    private static ILocalIpcServer CreateLinuxServer(string name)
+    {
+        var uid = UnixPeerCredentials.GetCurrentUid();
+        var path = UnixSocketIpcTransport.FixtureSocketPath(name);
+        return UnixSocketIpcServer.Create(
+            path,
+            allowedUids: [uid],
+            socketMode: UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 }

@@ -1,0 +1,162 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:ThinkFan.App.Models"
+             x:Class="ThinkFan.App.Views.ProfilesView">
+
+    <Grid Margin="26,10,30,26">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,4,0,14" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Spacing="1">
+                <TextBlock Text="Profiles" Classes="TfPageTitle" />
+                <TextBlock Text="Each profile holds a % fan curve and hysteresis, translated to EC levels 0–7 and Disengaged (0x40)."
+                           Classes="TfPageSubtitle" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                        VerticalAlignment="Center">
+                <Button x:Name="ActivateButton" Content="Activate"
+                        Classes="accent"
+                        AutomationProperties.AutomationId="ActivateProfileButton"
+                        Click="OnActivate" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="320" />
+            </Grid.ColumnDefinitions>
+
+            <!-- List -->
+            <Border Grid.Column="0" Classes="TfCard" Padding="10">
+                <ListBox x:Name="ProfileList"
+                         SelectionMode="Single"
+                         SelectionChanged="OnSelectionChanged"
+                         Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:FanProfile">
+                            <Grid Margin="6,10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8"
+                                        Background="{DynamicResource TfAccentSoftBrush}">
+                                    <PathIcon Data="{StaticResource TfIconChart}" Width="15" Height="15"
+                                              Foreground="{DynamicResource TfAccentBrush}" />
+                                </Border>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                                    <TextBlock Text="{Binding Name}" FontSize="13.5"
+                                               FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Description}" FontSize="11"
+                                               TextWrapping="Wrap" MaxLines="1"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center"
+                                            HorizontalAlignment="Right" Spacing="0">
+                                    <TextBlock Text="{Binding ModeLabel}" FontSize="11"
+                                               FontFamily="Consolas, monospace"
+                                               HorizontalAlignment="Right"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                    <TextBlock Text="{Binding PointsLabel}" FontSize="10"
+                                               HorizontalAlignment="Right"
+                                               Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <!-- Detail -->
+            <Border Grid.Column="1" Classes="TfCard">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="DETAIL" Classes="TfCardCaption" />
+
+                    <StackPanel Spacing="1">
+                        <TextBlock x:Name="DetailName" Text="Balanced" FontSize="20"
+                                   FontWeight="SemiBold" />
+                        <TextBlock x:Name="DetailDescription" Text="" FontSize="11.5"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                    <Grid>
+                        <TextBlock Text="Mode" Classes="TfLabel" />
+                        <TextBlock x:Name="DetailMode" Text="Smart"
+                                   HorizontalAlignment="Right" FontSize="12.5"
+                                   FontWeight="SemiBold" />
+                    </Grid>
+
+                    <Grid>
+                        <TextBlock Text="Levels written" Classes="TfLabel" />
+                        <TextBlock x:Name="DetailPoints" Text="0–7 / 0x40"
+                                   HorizontalAlignment="Right" FontSize="12.5"
+                                   Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                    </Grid>
+
+                    <Grid>
+                        <TextBlock Text="Hysteresis" Classes="TfLabel" />
+                        <TextBlock x:Name="DetailThreshold" Text="2 °C"
+                                   HorizontalAlignment="Right" FontSize="12.5" FontFamily="Consolas, monospace"
+                                   Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                    </Grid>
+
+                    <Grid>
+                        <TextBlock Text="Range" Classes="TfLabel" />
+                        <TextBlock x:Name="DetailRange" Text="20–120 °C"
+                                   HorizontalAlignment="Right" FontSize="12.5" FontFamily="Consolas, monospace"
+                                   Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                    </Grid>
+
+                    <Grid>
+                        <TextBlock Text="Editable in Curves" Classes="TfLabel" />
+                        <TextBlock x:Name="DetailBuiltIn" Text="Yes"
+                                   HorizontalAlignment="Right" FontSize="12.5"
+                                   Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                    <ItemsControl x:Name="DetailCurve">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:CurvePoint">
+                                <Grid Margin="0,3" ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" FontSize="11.5" FontFamily="Consolas, monospace"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}"
+                                               Text="{Binding TempLabel}" />
+                                    <TextBlock Grid.Column="1" FontSize="11.5" FontFamily="Consolas, monospace"
+                                               Foreground="{DynamicResource TfAccentBrush}"
+                                               Text="{Binding DetailLabel}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock x:Name="StatusText" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

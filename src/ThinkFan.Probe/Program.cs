@@ -75,6 +75,23 @@ internal static class Program
                 writeReport = await verifier.RunAsync(environment.CompetingFanTools);
             }
         }
+        else if (OperatingSystem.IsLinux())
+        {
+            mode = opts.WriteTest ? "linux-read-only+write-test" : "linux-read-only";
+            var linuxRunner = new LinuxAcpiProbeRunner(
+                sampleCount: opts.Samples,
+                sampleInterval: TimeSpan.FromMilliseconds(opts.IntervalMs));
+            probeReport = await linuxRunner.RunReadOnlyAsync();
+
+            if (opts.WriteTest && probeReport.TransportWorked is not null)
+            {
+                writeReport = await linuxRunner.RunWriteVerificationAsync(environment.CompetingFanTools);
+            }
+            else if (opts.WriteTest)
+            {
+                notes.Add("Write test skipped because thinkpad_acpi telemetry failed during read-only probing.");
+            }
+        }
         else
         {
             mode = opts.WriteTest ? "read-only+write-test" : "read-only";

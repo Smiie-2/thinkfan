@@ -20,7 +20,7 @@ namespace ThinkFan.Core.Ec;
 /// fancontrol/portio.cpp:239-256) so one aborted read cannot poison the next one.</item>
 /// </list>
 /// </remarks>
-public class AcpiEcTransport : IEcTransport
+public class AcpiEcTransport : IExclusiveEcTransport
 {
     private readonly IPortIo _portIo;
     private readonly EcTransportOptions _options;

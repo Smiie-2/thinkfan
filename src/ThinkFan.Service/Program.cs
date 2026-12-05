@@ -2,18 +2,34 @@ using System.Management;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using ThinkFan.Ipc;
 using ThinkFan.Service;
 
-if (!OperatingSystem.IsWindows()) return 2;
-if (args.Length >= 2 && args[0] == "--configure-install")
+if (OperatingSystem.IsWindows())
 {
-    return ConfigureInstall(args);
+    if (args.Length >= 2 && args[0] == "--configure-install")
+    {
+        return ConfigureInstallWindows(args);
+    }
+
+    return await RunWindows();
 }
 
-return await RunWindows();
+if (OperatingSystem.IsLinux())
+{
+    if (args.Length >= 2 && args[0] == "--configure-install")
+    {
+        return ConfigureInstallLinux(args);
+    }
+
+    return await RunLinux();
+}
+
+Console.Error.WriteLine("ThinkFan.Service supports Windows and Linux only.");
+return 2;
 
 [SupportedOSPlatform("windows")]
-static int ConfigureInstall(string[] args)
+static int ConfigureInstallWindows(string[] args)
 {
     if (WindowsServiceHelpers.IsWindowsService())
     {
@@ -75,6 +91,73 @@ static async Task<int> RunWindows()
     });
     builder.Services.AddWindowsService(o => o.ServiceName = "ThinkFan");
     builder.Services.AddHostedService<HardwareWorker>();
+    await builder.Build().RunAsync();
+    return Environment.ExitCode;
+}
+
+[SupportedOSPlatform("linux")]
+static int ConfigureInstallLinux(string[] args)
+{
+    if (UnixPeerCredentials.GetCurrentUid() != 0)
+    {
+        Console.Error.WriteLine("--configure-install requires root privileges.");
+        return 2;
+    }
+
+    try
+    {
+        var (model, bios) = LinuxDmiReader.Read();
+        TargetIdentity.RequireMatch(model, bios);
+
+        var mode = args[1];
+        string? clientUser = null;
+        var writeModprobe = false;
+
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--write-modprobe")
+            {
+                writeModprobe = true;
+            }
+            else if (clientUser is null)
+            {
+                clientUser = args[i];
+            }
+            else
+            {
+                throw new ArgumentException($"Unexpected argument: {args[i]}");
+            }
+        }
+
+        LinuxInstallConfigurator.Configure(
+            LinuxInstallConfigurator.DefaultConfigDir,
+            mode,
+            clientUser,
+            writeModprobe: writeModprobe);
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Install configuration failed: {ex.Message}");
+        return 1;
+    }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task<int> RunLinux()
+{
+    if (UnixPeerCredentials.GetCurrentUid() != 0)
+    {
+        Console.Error.WriteLine("ThinkFan.Service must run as root via systemd.");
+        return 2;
+    }
+
+    var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+    {
+        DisableDefaults = true, ContentRootPath = AppContext.BaseDirectory,
+    });
+    builder.Services.AddSystemd();
+    builder.Services.AddHostedService<LinuxHardwareWorker>();
     await builder.Build().RunAsync();
     return Environment.ExitCode;
 }

@@ -229,7 +229,7 @@ public sealed class EcProbeRunner
         }
     }
 
-    private static IReadOnlyList<SensorSummary> BuildSensorSummaries(IReadOnlyList<EcProbeSample> samples)
+    internal static IReadOnlyList<SensorSummary> BuildSensorSummaries(IReadOnlyList<EcProbeSample> samples)
     {
         var summaries = new List<SensorSummary>(EcSensors.All.Count);
         foreach (var sensor in EcSensors.All)
@@ -258,7 +258,7 @@ public sealed class EcProbeRunner
         return summaries;
     }
 
-    private static TimingSummary BuildTimingSummary(IReadOnlyList<EcProbeSample> samples)
+    internal static TimingSummary BuildTimingSummary(IReadOnlyList<EcProbeSample> samples)
     {
         if (samples.Count == 0)
             return new TimingSummary(0, 0, 0, 0);
@@ -270,7 +270,7 @@ public sealed class EcProbeRunner
         return new TimingSummary(Math.Round(sorted[0], 2), Math.Round(median, 2), Math.Round(sorted[^1], 2), errorCount);
     }
 
-    private static ControlSummary BuildControlSummary(IReadOnlyList<EcProbeSample> samples)
+    internal static ControlSummary BuildControlSummary(IReadOnlyList<EcProbeSample> samples)
     {
         var controls = samples
             .Where(s => s.FanControl.HasValue)

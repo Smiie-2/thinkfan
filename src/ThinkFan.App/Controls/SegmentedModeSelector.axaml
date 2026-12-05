@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ThinkFan.App.Controls.SegmentedModeSelector">
+    <Border Background="{DynamicResource TfCardBackgroundBrush}"
+            BorderBrush="{DynamicResource TfCardStrokeBrush}"
+            BorderThickness="1"
+            CornerRadius="7"
+            Padding="3">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="BiosButton" Classes="SegButton" Content="BIOS" Click="OnBiosClick" />
+            <Button x:Name="SmartButton" Classes="SegButton" Content="Smart" Click="OnSmartClick" />
+            <Button x:Name="ManualButton" Classes="SegButton" Content="Manual" Click="OnManualClick" />
+        </StackPanel>
+    </Border>
+</UserControl>

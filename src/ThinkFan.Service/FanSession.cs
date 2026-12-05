@@ -7,7 +7,7 @@ using FanMode = ThinkFan.Ipc.FanMode;
 namespace ThinkFan.Service;
 
 /// <summary>Release policy for one fan. All calls run on the same serialized worker, including cleanup.</summary>
-public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<string?> detectConflict,
+public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<string?> detectConflict,
     Action<string>? report = null, Func<TimeSpan>? clock = null)
 {
     public const int CriticalC = 100;
@@ -202,7 +202,11 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                         _curves.GetValueOrDefault(_profile, FanCurvePolicy.Defaults[_profile]),
                         snapshot.MaxTemperature!.Value,
                         _asserted);
-                if (_asserted == level) return true;
+                if (_asserted == level)
+                {
+                    fan.RefreshWatchdog(options.KernelWatchdogTimeout);
+                    return true;
+                }
                 // A process may have appeared since the sample. Any failure now leaves no new takeover.
                 _blocking = Conflict();
                 if (_blocking is null && fan.ReadControl().Value != _control)
@@ -213,6 +217,7 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
                 _control = _asserted = level;
                 _attempted = null;
                 _restoreAttempts = 0;
+                fan.RefreshWatchdog(options.KernelWatchdogTimeout);
                 return true;
             });
             if (apply) return true;
@@ -299,6 +304,7 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
     {
         _asserted = _attempted = null;
         _restoreAttempts = 0;
+        fan.DisarmWatchdog();
         report?.Invoke("BIOS hand-back verified (0x80).");
     }
 
@@ -311,5 +317,5 @@ public sealed class FanSession(ThinkPadFan fan, ServiceOptions options, Func<str
     private ErrorMessage Blocked() => new("control-blocked", _blocking ?? (_control == 0x80 && !Pending
         ? _fault : "BIOS hand-back or fan ownership is unconfirmed. Check the laptop before retrying.") ?? "Control is unavailable.");
 
-    private T WithEc<T>(Func<T> action) => fan.Transport is ReleaseEcTransport ec ? ec.RunExclusive(action) : action();
+    private T WithEc<T>(Func<T> action) => fan.RunExclusive(action);
 }

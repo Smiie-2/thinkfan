@@ -64,8 +64,12 @@ public sealed class ServiceFanBackend : IFanBackend
             }
 
             return DateTimeOffset.Now - _startedAt < StartupGrace
-                ? "Waiting for the ThinkFan service. Start it in an elevated PowerShell with Start-Service ThinkFan."
-                : "The ThinkFan service is not reachable. Check that ThinkFan is installed and running (see Event Viewer → Application).";
+                ? OperatingSystem.IsLinux()
+                    ? "Waiting for the ThinkFan service. Start it with: sudo systemctl start thinkfan"
+                    : "Waiting for the ThinkFan service. Start it in an elevated PowerShell with Start-Service ThinkFan."
+                : OperatingSystem.IsLinux()
+                    ? "The ThinkFan service is not reachable. Check that thinkfan.service is installed and running (journalctl -u thinkfan)."
+                    : "The ThinkFan service is not reachable. Check that ThinkFan is installed and running (see Event Viewer → Application).";
         }
     }
 

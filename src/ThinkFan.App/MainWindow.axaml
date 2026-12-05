@@ -1,0 +1,158 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
+        x:Class="ThinkFan.App.MainWindow"
+        Title="ThinkFan"
+        Width="1180"
+        Height="820"
+        MinWidth="860"
+        MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom title bar strip (shown on Windows with ExtendClientAreaToDecorationsHint) -->
+        <Grid x:Name="AppTitleBar"
+              Grid.Row="0"
+              Height="34"
+              Background="Transparent"
+              IsVisible="False"
+              Margin="14,0,148,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="9">
+                <PathIcon Data="{StaticResource TfIconFan}" Width="14" Height="14"
+                          Foreground="{DynamicResource TfAccentBrush}" />
+                <TextBlock Text="ThinkFan" FontSize="12.5" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Border Background="{DynamicResource TfPillAppBgBrush}" CornerRadius="4"
+                        Padding="6,1,6,2" VerticalAlignment="Center">
+                    <TextBlock Text="LIVE" FontSize="9.5" FontWeight="SemiBold"
+                               LetterSpacing="0.8"
+                               Foreground="{DynamicResource TfCoolBrush}" />
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- Navigation shell -->
+        <ui:FANavigationView x:Name="Nav"
+                             Grid.Row="1"
+                             IsBackButtonVisible="False"
+                             IsSettingsVisible="False"
+                             PaneDisplayMode="Left"
+                             OpenPaneLength="228"
+                             IsPaneToggleButtonVisible="False"
+                             IsPaneOpen="True"
+                             Background="Transparent"
+                             SelectionChanged="Nav_SelectionChanged">
+
+            <ui:FANavigationView.PaneHeader>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="4,10,0,14">
+                    <Border Width="30" Height="30" CornerRadius="8"
+                            Background="{DynamicResource TfAccentSoftBrush}"
+                            BorderBrush="{DynamicResource TfCardStrokeBrush}" BorderThickness="1">
+                        <PathIcon Data="{StaticResource TfIconFan}" Width="15" Height="15"
+                                  Foreground="{DynamicResource TfAccentBrush}" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Spacing="0">
+                        <TextBlock Text="ThinkFan" FontSize="14" FontWeight="SemiBold" />
+                        <TextBlock x:Name="PaneSubtitle" Text="E14 Gen 6 · Fan 1"
+                                   FontSize="10.5"
+                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:FANavigationView.PaneHeader>
+
+            <ui:FANavigationView.MenuItems>
+                <ui:FANavigationViewItem Content="Dashboard" Tag="dashboard" IsSelected="True">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FAPathIconSource Data="{StaticResource TfIconHome}" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Fan curves" Tag="curves">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FAPathIconSource Data="{StaticResource TfIconChart}" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Profiles" Tag="profiles">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FAPathIconSource Data="{StaticResource TfIconProfiles}" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Automation" Tag="automation">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FAPathIconSource Data="{StaticResource TfIconBolt}" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Logs" Tag="logs">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FAPathIconSource Data="{StaticResource TfIconLog}" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Settings" Tag="settings">
+                    <ui:FANavigationViewItem.IconSource>
+                        <ui:FAPathIconSource Data="{StaticResource TfIconSettings}" />
+                    </ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+            </ui:FANavigationView.MenuItems>
+
+            <ui:FANavigationView.PaneFooter>
+                <Border Margin="6,0,10,10" Padding="10,8" CornerRadius="6"
+                        Background="{DynamicResource TfCardBackgroundBrush}"
+                        BorderBrush="{DynamicResource TfCardStrokeBrush}" BorderThickness="1">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Ellipse x:Name="BackendDot" Width="7" Height="7" VerticalAlignment="Center"
+                                 Fill="{DynamicResource TfHotBrush}" />
+                        <TextBlock x:Name="BackendBadgeText" Text="Connecting…" FontSize="9.5"
+                                   FontWeight="SemiBold"
+                                   LetterSpacing="0.6"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </ui:FANavigationView.PaneFooter>
+
+            <!-- Content area -->
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Top strip: safe-state pill -->
+                <Grid Grid.Row="0" Margin="26,14,30,0" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               x:Name="SectionLabel"
+                               Text=""
+                               Classes="TfCardCaption"
+                               VerticalAlignment="Center"
+                               Margin="2,0,0,0" />
+
+                    <Border Grid.Column="1" x:Name="StatePill"
+                            CornerRadius="20" Padding="12,6,14,7"
+                            Background="{DynamicResource TfPillAppBgBrush}"
+                            BorderThickness="1"
+                            BorderBrush="#26FFFFFF">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse x:Name="StateDot" Width="8" Height="8"
+                                     VerticalAlignment="Center"
+                                     Fill="{DynamicResource TfCoolBrush}" />
+                            <TextBlock x:Name="StateText"
+                                       Text="No telemetry"
+                                       FontSize="12" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <ContentControl x:Name="PageHost" Grid.Row="1" />
+            </Grid>
+        </ui:FANavigationView>
+    </Grid>
+</Window>

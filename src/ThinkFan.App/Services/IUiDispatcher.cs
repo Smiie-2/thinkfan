@@ -1,4 +1,4 @@
-using Microsoft.UI.Dispatching;
+using Avalonia.Threading;
 
 namespace ThinkFan.App.Services;
 
@@ -15,19 +15,19 @@ public interface IUiDispatcher
     void Post(Action action);
 }
 
-public sealed class DispatcherQueueUiDispatcher(DispatcherQueue queue) : IUiDispatcher
+public sealed class AvaloniaUiDispatcher : IUiDispatcher
 {
-    public bool HasThreadAccess => queue.HasThreadAccess;
+    public bool HasThreadAccess => Dispatcher.UIThread.CheckAccess();
 
     public void Post(Action action)
     {
-        if (queue.HasThreadAccess)
+        if (Dispatcher.UIThread.CheckAccess())
         {
             action();
         }
         else
         {
-            queue.TryEnqueue(() => action());
+            Dispatcher.UIThread.Post(action);
         }
     }
 }

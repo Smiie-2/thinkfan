@@ -1,6 +1,6 @@
-# ThinkFan 0.4.1 — ThinkPad E14 Gen 6
+# ThinkFan 0.5.0 — ThinkPad E14 Gen 6 (Windows & Linux)
 
-**Windows x64 only.** This release accepts only model `21M7CTO1WW` with BIOS `R2JET48W(1.25 )`. It uses the single fan through the previously demonstrated Type2Classic / `LpcACPIEC` path. It does not install a driver, try Type1, or change security settings. The service and the WinUI 3 dashboard are real; there is no simulator in this package and the app has no offline fallback — if the service is not reachable the dashboard says so and shows no invented readings. The packaged app has a documented way to be driven against a private simulated pipe for verification only (`--fixture-pipe`); that path never ships as a user feature and cannot touch hardware.
+**Windows x64 & Linux x64.** This release accepts only model `21M7CTO1WW` with BIOS `R2JET48W(1.25 )`. On Windows it uses Type2Classic / `LpcACPIEC` via PawnIO; on Linux it uses the kernel `thinkpad_acpi` interface (`/proc/acpi/ibm/fan` + `thinkpad` hwmon) with kernel watchdog reinforcement (`watchdog 15`). The service and the Avalonia 12 (`FluentAvaloniaUI`) dashboard are real; there is no simulator in this package and the app has no offline fallback. The packaged app supports `--fixture-pipe` / `--fixture-socket` for isolated verification against `ThinkFan.Fixture`.
 
 ## What changed from 0.3.0
 

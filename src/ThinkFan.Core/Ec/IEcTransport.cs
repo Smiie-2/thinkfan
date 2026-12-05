@@ -46,3 +46,13 @@ public interface IEcTransport : IDisposable
     /// <exception cref="EcTransportException">No layout answered.</exception>
     void Open();
 }
+
+/// <summary>
+/// Optional extension for <see cref="IEcTransport"/> implementations that support cooperative
+/// multi-register locking across a full telemetry/control cycle.
+/// </summary>
+public interface IExclusiveEcTransport : IEcTransport
+{
+    /// <summary>Executes <paramref name="operation"/> under the transport's cooperative lock.</summary>
+    T RunExclusive<T>(Func<T> operation);
+}

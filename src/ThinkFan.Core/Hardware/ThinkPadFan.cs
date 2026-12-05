@@ -60,7 +60,7 @@ public sealed class ThinkPadFanOptions
 /// <para>Like TPFC, a level of <see cref="FanLevel.BiosAuto"/> is a plain byte write to 0x2F: the
 /// EC firmware then resumes its own curve.</para>
 /// </remarks>
-public sealed class ThinkPadFan : IDisposable
+public sealed class ThinkPadFan : IFanHardware
 {
     private readonly IEcTransport _transport;
     private readonly ThinkPadFanOptions _options;
@@ -77,6 +77,13 @@ public sealed class ThinkPadFan : IDisposable
 
     /// <summary>Transport in use (diagnostics).</summary>
     public IEcTransport Transport => _transport;
+
+    /// <inheritdoc />
+    public string Name => _transport.Name;
+
+    /// <inheritdoc />
+    public T RunExclusive<T>(Func<T> operation) =>
+        _transport is IExclusiveEcTransport exclusive ? exclusive.RunExclusive(operation) : operation();
 
     /// <summary>Number of consecutive level-write failures, for the safety controller.</summary>
     public int ConsecutiveWriteFailures { get; private set; }

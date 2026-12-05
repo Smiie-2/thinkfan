@@ -195,7 +195,6 @@ def main() -> None:
     subprocess.run([
         str(dotnet), "publish", "src/ThinkFan.App/ThinkFan.App.csproj",
         "-c", "Release", "-r", "win-x64", "--self-contained", "true",
-        "-p:WindowsAppSDKSelfContained=true",
         "-o", str(app_out), "--nologo",
     ], cwd=ROOT, env=env, check=True)
 
@@ -219,8 +218,8 @@ def main() -> None:
     shutil.rmtree(svc_out)
     shutil.rmtree(app_out)
 
-    # Verify self-contained runtime + WinUI assets + x64 binaries.
-    for required in ("ThinkFan.Service.exe", "ThinkFan.App.exe", "ThinkFan.App.pri", "coreclr.dll", "Microsoft.ui.xaml.dll"):
+    # Verify self-contained runtime + Avalonia native assets + x64 binaries.
+    for required in ("ThinkFan.Service.exe", "ThinkFan.App.exe", "coreclr.dll", "libSkiaSharp.dll", "libHarfBuzzSharp.dll"):
         assert (app_stage / required).is_file(), f"Missing self-contained file: {required}"
     check_pe_x64(app_stage / "ThinkFan.Service.exe")
     check_pe_x64(app_stage / "ThinkFan.App.exe")

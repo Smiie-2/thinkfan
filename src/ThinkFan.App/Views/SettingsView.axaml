@@ -1,0 +1,155 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ThinkFan.App.Views.SettingsView">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="26,10,30,26">
+        <StackPanel MaxWidth="1040" HorizontalAlignment="Stretch" Spacing="14">
+
+            <StackPanel Spacing="1" Margin="0,4,0,2">
+                <TextBlock Text="Settings" Classes="TfPageTitle" />
+                <TextBlock Text="Backend, safety and startup."
+                           Classes="TfPageSubtitle" />
+            </StackPanel>
+
+            <!-- Backend -->
+            <Border Classes="TfCard">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Backend" Classes="TfCardTitle" />
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="230" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <TextBlock Text="Data source" FontSize="12.5" />
+                            <TextBlock x:Name="DataSourceCaption"
+                                       Text="All readings come from ThinkFan.Service over the local named pipe. There is no simulator in this build and no offline fallback."
+                                       FontSize="11" TextWrapping="Wrap" MaxWidth="520"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock x:Name="BackendStateText" Text="Checking…" FontSize="12.5"
+                                       FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <TextBlock x:Name="BackendDetailText" Text="" FontSize="10.5"
+                                       TextWrapping="Wrap" TextAlignment="Right"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                    <Grid>
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="Target hardware" FontSize="12.5" />
+                            <TextBlock x:Name="TargetHardwareText"
+                                       Text="ThinkPad E14 Gen 6 · 21M7 · single fan · EC R2JET48W 1.25"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Background="{DynamicResource TfPillBiosBgBrush}"
+                                CornerRadius="4" Padding="8,3,8,4">
+                            <TextBlock Text="HARDWARE" FontSize="9.5" FontWeight="SemiBold"
+                                       LetterSpacing="0.6"
+                                       Foreground="{DynamicResource TfPillBiosBrush}" />
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Safety -->
+            <Border Classes="TfCard">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Safety" Classes="TfCardTitle" />
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <TextBlock Text="Failsafe threshold" FontSize="12.5" />
+                            <TextBlock x:Name="FailsafeCaptionText"
+                                       Text="Always enforced by the ThinkFan service: firmware hand-back at 100 °C."
+                                       FontSize="11" TextWrapping="Wrap" MaxWidth="520"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <Border Grid.Column="1" VerticalAlignment="Center"
+                                Background="{DynamicResource TfCardBackgroundBrush}"
+                                CornerRadius="4" Padding="10,4,10,5">
+                            <TextBlock x:Name="FailsafeThresholdText" Text="100 °C"
+                                       FontSize="12" FontFamily="Consolas, monospace"
+                                       Foreground="{DynamicResource TfHotBrush}" />
+                        </Border>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                    <Grid>
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="Hand back to BIOS on exit" FontSize="12.5" />
+                            <TextBlock Text="Always restore firmware auto control (0x80 / auto) when ThinkFan stops, crashes or loses the connection."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <TextBlock Text="Enforced" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TfCoolBrush}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Startup -->
+            <Border Classes="TfCard">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Startup" Classes="TfCardTitle" />
+
+                    <Grid>
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="Writes to the EC" FontSize="12.5" />
+                            <TextBlock x:Name="WritesCaption"
+                                       Text="Whether the installed service allows level changes at all (installer readonly mode disables it)."
+                                       FontSize="11" TextWrapping="Wrap" MaxWidth="520"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <TextBlock x:Name="WritesText" Text="Unknown" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                    <Grid>
+                        <StackPanel Spacing="1">
+                            <TextBlock x:Name="AutoStartTitle" Text="Start with Windows" FontSize="12.5" />
+                            <TextBlock Text="Not offered in this build — start the service and open the app manually."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <ToggleSwitch HorizontalAlignment="Right" IsChecked="False" IsEnabled="False"
+                                      OnContent="" OffContent="" MinWidth="0" />
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                    <Grid>
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="Tray icon" FontSize="12.5" />
+                            <TextBlock Text="Not offered in this build."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <ToggleSwitch HorizontalAlignment="Right" IsChecked="False" IsEnabled="False"
+                                      OnContent="" OffContent="" MinWidth="0" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="VersionText"
+                       Text="ThinkFan 0.5.0 · live service build · single fan"
+                       FontSize="11"
+                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

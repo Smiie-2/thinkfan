@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ThinkFan
+Comment=Fan control dashboard for ThinkPad E14 Gen 6
+Exec=/opt/thinkfan/ThinkFan.App
+Icon=thinkfan
+Terminal=false
+Categories=System;Monitor;Utility;
+Keywords=thinkpad;fan;temperature;cooling;

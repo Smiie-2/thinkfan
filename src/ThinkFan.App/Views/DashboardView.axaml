@@ -1,0 +1,418 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:ThinkFan.App.Controls"
+             xmlns:vm="using:ThinkFan.App.ViewModels"
+             xmlns:models="using:ThinkFan.App.Models"
+             x:Class="ThinkFan.App.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="26,6,30,24">
+        <StackPanel MaxWidth="1200" HorizontalAlignment="Stretch" Spacing="12">
+
+            <!-- ===== Header ===== -->
+            <Grid Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="0">
+                    <TextBlock Text="Dashboard" Classes="TfPageTitle" />
+                    <TextBlock x:Name="SubtitleText"
+                               Text="ThinkPad E14 Gen 6 · single fan · EC firmware R2JET48W"
+                               Classes="TfPageSubtitle" />
+                </StackPanel>
+
+                <controls:SegmentedModeSelector x:Name="ModeSelector"
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- ===== Disconnected / fault banner ===== -->
+            <Border x:Name="LinkBanner" IsVisible="False"
+                    Background="{DynamicResource TfPillFailsafeBgBrush}"
+                    BorderBrush="{DynamicResource TfHotBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="14,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <PathIcon Data="{StaticResource TfIconWarning}" Width="14" Height="14"
+                              Foreground="{DynamicResource TfHotBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="LinkBannerText" FontSize="12" TextWrapping="Wrap"
+                               VerticalAlignment="Center" MaxWidth="820" />
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Row 1: sensor + fan cards ===== -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- CPU temperature -->
+                <Border Grid.Column="0" Classes="TfCardStrong" Padding="14,12,14,11">
+                    <StackPanel Spacing="5">
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource TfIconTemp}" Width="11" Height="11"
+                                          Foreground="{DynamicResource TfHotBrush}" />
+                                <TextBlock Text="CPU TEMPERATURE" Classes="TfCardCaption"
+                                           FontSize="11" LetterSpacing="0.4" />
+                            </StackPanel>
+                            <TextBlock x:Name="CpuRegLabel" Grid.Column="1" Text="0x78" FontSize="9" FontFamily="Consolas, monospace"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <TextBlock x:Name="CpuTempValue"
+                                       Text="{Binding CpuTempDisplay}"
+                                       Classes="TfMetricValue" />
+                            <TextBlock Text="°C" Classes="TfMetricUnit" />
+                        </StackPanel>
+
+                        <!-- Temperature bar -->
+                        <Grid x:Name="CpuBarTrack" Height="4">
+                            <Border Height="4" CornerRadius="2"
+                                    Background="{DynamicResource TfCardBackgroundBrush}" />
+                            <Border x:Name="CpuTempBar" Height="4" CornerRadius="2" Width="4"
+                                    HorizontalAlignment="Left"
+                                    Background="{DynamicResource TfWarmBrush}" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Peak this session" Classes="TfLabel" FontSize="11" />
+                            <TextBlock Grid.Column="1" x:Name="CpuPeak" Text="—" FontSize="11"
+                                       FontFamily="Consolas, monospace"
+                                       Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Hottest sensor -->
+                <Border Grid.Column="1" Classes="TfCard" Padding="14,12,14,11">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource TfIconTemp}" Width="11" Height="11"
+                                          Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                <TextBlock Text="HOTTEST SENSOR" Classes="TfCardCaption"
+                                           FontSize="11" LetterSpacing="0.4" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="max of EC" FontSize="9" FontFamily="Consolas, monospace"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="0" VerticalAlignment="Center">
+                                <TextBlock Text="All valid sensors" Classes="TfLabel" FontSize="11.5" />
+                                <TextBlock Text="guarded by service"
+                                           FontSize="9" FontFamily="Consolas, monospace"
+                                           Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="{Binding HottestDisplay}"
+                                           FontSize="19" FontWeight="SemiBold" />
+                                <TextBlock Text="°C" FontSize="10.5"
+                                           Foreground="{DynamicResource TfTextSecondaryBrush}"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="0" VerticalAlignment="Center">
+                                <TextBlock Text="Firmware hand-back" Classes="TfLabel" FontSize="11.5" />
+                                <TextBlock Text="stops writing here"
+                                           FontSize="9" FontFamily="Consolas, monospace"
+                                           Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding FailsafeThresholdLabel}"
+                                       VerticalAlignment="Center"
+                                       FontSize="13" FontFamily="Consolas, monospace"
+                                       Foreground="{DynamicResource TfHotBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Fan -->
+                <Border Grid.Column="2" Classes="TfCardStrong" Padding="14,12,14,11">
+                    <StackPanel Spacing="5">
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource TfIconFan}" Width="11" Height="11"
+                                          Foreground="{DynamicResource TfAccentBrush}" />
+                                <TextBlock Text="FAN 1" Classes="TfCardCaption"
+                                           FontSize="11" LetterSpacing="0.4" />
+                            </StackPanel>
+                            <TextBlock x:Name="FanRegLabel" Grid.Column="1" Text="0x84" FontSize="9" FontFamily="Consolas, monospace"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <TextBlock Text="{Binding FanRpmDisplay}"
+                                       Classes="TfMetricValue" />
+                            <TextBlock Text="RPM" Classes="TfMetricUnit" />
+                        </StackPanel>
+
+                        <!-- Level pips -->
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Border x:Name="Pip0" Width="22" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip1" Width="22" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip2" Width="22" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip3" Width="22" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip4" Width="22" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip5" Width="22" Height="4" CornerRadius="2" />
+                            <Border x:Name="Pip6" Width="22" Height="4" CornerRadius="2" />
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding FanLevelDisplay}"
+                                       FontSize="11" FontFamily="Consolas, monospace" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding FanLevelWords}"
+                                       FontSize="11" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== Row 2: history chart + manual control ===== -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.85*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Classes="TfCard" Padding="16,12,12,8">
+                    <StackPanel Spacing="3">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="History" Classes="TfCardTitle" FontSize="14" />
+                                <TextBlock Text="live · last 5 minutes" Classes="TfLabel"
+                                           FontSize="11.5" VerticalAlignment="Center" Margin="0,1,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Border Width="9" Height="3" CornerRadius="2"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource TfHotBrush}" />
+                                    <TextBlock Text="CPU °C" FontSize="10.5"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Border Width="9" Height="3" CornerRadius="2"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource TfAccentBrush}" />
+                                    <TextBlock Text="fan level" FontSize="10.5"
+                                               Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <controls:HistoryChart x:Name="Chart" Height="172" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Manual control -->
+                <Border Grid.Column="1" Classes="TfCard" Padding="16,12,16,11">
+                    <StackPanel x:Name="ManualPanel" Spacing="7">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Manual override" Classes="TfCardTitle" FontSize="14" />
+                            <TextBlock Grid.Column="1" Text="0–7 · 0x40" FontSize="9.5" FontFamily="Consolas, monospace"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="6" RowSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Button x:Name="ManualBtn0" Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="0" Tag="0" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel0Button"
+                                    AutomationProperties.Name="Level 0" IsEnabled="False" />
+                            <Button x:Name="ManualBtn1" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="1" Tag="1" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel1Button"
+                                    AutomationProperties.Name="Level 1" IsEnabled="False" />
+                            <Button x:Name="ManualBtn2" Grid.Row="0" Grid.Column="2" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="2" Tag="2" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel2Button"
+                                    AutomationProperties.Name="Level 2" IsEnabled="False" />
+                            <Button x:Name="ManualBtn3" Grid.Row="0" Grid.Column="3" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="3" Tag="3" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel3Button"
+                                    AutomationProperties.Name="Level 3" IsEnabled="False" />
+
+                            <Button x:Name="ManualBtn4" Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="4" Tag="4" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel4Button"
+                                    AutomationProperties.Name="Level 4" IsEnabled="False" />
+                            <Button x:Name="ManualBtn5" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="5" Tag="5" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel5Button"
+                                    AutomationProperties.Name="Level 5" IsEnabled="False" />
+                            <Button x:Name="ManualBtn6" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="6" Tag="6" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel6Button"
+                                    AutomationProperties.Name="Level 6" IsEnabled="False" />
+                            <Button x:Name="ManualBtn7" Grid.Row="1" Grid.Column="3" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" Padding="0,5" CornerRadius="5" BorderThickness="1"
+                                    Content="7" Tag="7" FontSize="12" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevel7Button"
+                                    AutomationProperties.Name="Level 7" IsEnabled="False" />
+
+                            <Button x:Name="ManualBtnDisengaged" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="4"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Padding="8,5" CornerRadius="5" BorderThickness="1"
+                                    Content="Disengaged · max (0x40)" Tag="64"
+                                    FontSize="11.5" FontWeight="SemiBold" Click="OnManualLevelClick"
+                                    AutomationProperties.AutomationId="ManualLevelDisengagedButton"
+                                    AutomationProperties.Name="Disengaged 0x40" IsEnabled="False" />
+                        </Grid>
+
+                        <TextBlock x:Name="ManualWords" Text="Switch to Manual to pick a level."
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+
+                        <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                        <Grid>
+                            <StackPanel Spacing="0">
+                                <TextBlock Text="Thermal safety" Classes="TfLabel" FontSize="11.5" />
+                                <TextBlock Text="{Binding FailsafeShortLabel}"
+                                           FontSize="10"
+                                           Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                            </StackPanel>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Background="{DynamicResource TfPillAppBgBrush}"
+                                    CornerRadius="4" Padding="8,3,8,4">
+                                <TextBlock Text="ALWAYS ON" FontSize="9.5" FontWeight="SemiBold"
+                                           LetterSpacing="0.6"
+                                           Foreground="{DynamicResource TfCoolBrush}" />
+                            </Border>
+                        </Grid>
+
+                        <TextBlock x:Name="StatusText" Text=""
+                                   FontSize="10.5" TextWrapping="Wrap" MaxLines="2"
+                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== Row 3: quick profiles ===== -->
+            <Border Classes="TfCard" Padding="16,11,16,12">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <TextBlock Text="Quick profiles" Classes="TfCardTitle" FontSize="14" />
+                        <TextBlock x:Name="ActiveProfileLabel" HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                    </Grid>
+
+                    <ItemsControl x:Name="QuickProfileList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:FanProfile">
+                                <Button HorizontalContentAlignment="Stretch"
+                                        Padding="11,7,13,8"
+                                        MinWidth="172"
+                                        Background="{DynamicResource TfCardBackgroundBrush}"
+                                        BorderBrush="{DynamicResource TfCardStrokeBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        Click="OnQuickProfileClick"
+                                        AutomationProperties.Name="{Binding Name}"
+                                        Tag="{Binding Id}">
+                                    <Grid ColumnSpacing="9">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Width="24" Height="24"
+                                                CornerRadius="6"
+                                                VerticalAlignment="Center"
+                                                Background="{DynamicResource TfAccentSoftBrush}">
+                                            <PathIcon Data="{StaticResource TfIconChart}" Width="11" Height="11"
+                                                      Foreground="{DynamicResource TfAccentBrush}" />
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                                            <TextBlock Text="{Binding Name}" FontSize="12"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding PointsLabel}" FontSize="9.5"
+                                                       FontFamily="Consolas, monospace"
+                                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

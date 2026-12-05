@@ -1,24 +1,27 @@
-"""Build a portable, self-contained Windows x64 hardware probe ZIP for contributors.
+"""Build portable, self-contained hardware probe packages for Windows and Linux contributors.
 
-Bundles:
-1. Self-contained single-file ThinkFan.Probe.exe (.NET 10 runtime included).
-2. Official pinned signed LpcACPIEC.bin and LpcThinkpadEC.bin (PawnIO.Modules v0.2.12).
-3. Official signed PawnIO_setup.exe (Authenticode + SHA-256 verified).
-4. Run-Probe.cmd, Run-Probe.ps1, and README.txt.
+Windows (`--rid win-x64`):
+  Bundles ThinkFan.Probe.exe, signed LpcACPIEC.bin & LpcThinkpadEC.bin, PawnIO_setup.exe,
+  Run-Probe.cmd, Run-Probe.ps1, and README.txt into ThinkFan-Probe-<ver>-win-x64.zip.
+
+Linux (`--rid linux-x64`):
+  Bundles self-contained ThinkFan.Probe, run-probe.sh, and README.txt into
+  ThinkFan-Probe-<ver>-linux-x64.tar.gz.
 
 Never installs drivers or touches hardware on the build host.
 """
 import argparse
 import ctypes
-from ctypes import wintypes
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import struct
 import subprocess
+import tarfile
 import urllib.request
 import zipfile
 
@@ -39,6 +42,11 @@ def http_get_bytes(url: str) -> bytes:
 
 
 def verify_authenticode(path: Path) -> None:
+    if os.name != "nt":
+        return
+
+    from ctypes import wintypes
+
     class GUID(ctypes.Structure):
         _fields_ = [
             ("Data1", wintypes.DWORD),
@@ -143,19 +151,16 @@ def check_pe_x64(path: Path) -> None:
     assert data[:2] == b"MZ" and data[offset:offset + 6] == b"PE\0\0\x64\x86", f"Not x64 PE: {path}"
 
 
-def main() -> None:
-    p = argparse.ArgumentParser()
-    p.add_argument("--dotnet", type=Path, required=True)
-    p.add_argument("--version", default="0.4.0")
-    args = p.parse_args()
+def check_elf_x64(path: Path) -> None:
+    data = path.read_bytes()
+    assert data[:4] == b"\x7fELF" and data[4] == 2 and data[18:20] == b"\x3e\x00", f"Not x86-64 ELF: {path}"
 
-    dotnet = args.dotnet.resolve(strict=True)
-    env = dict(os.environ, DOTNET_ROOT=str(dotnet.parent))
 
+def build_win(dotnet: Path, env: dict[str, str], version: str) -> None:
     artifacts = ROOT / "artifacts"
     deps_dir = artifacts / "deps-probe"
-    stage_dir = artifacts / "probe-stage"
-    archive = artifacts / f"ThinkFan-Probe-{args.version}-win-x64.zip"
+    stage_dir = artifacts / "probe-stage-win"
+    archive = artifacts / f"ThinkFan-Probe-{version}-win-x64.zip"
 
     deps_dir.mkdir(parents=True, exist_ok=True)
     if stage_dir.exists():
@@ -205,6 +210,71 @@ def main() -> None:
     finally:
         shutil.rmtree(stage_dir, ignore_errors=True)
         shutil.rmtree(deps_dir, ignore_errors=True)
+
+
+def build_linux(dotnet: Path, env: dict[str, str], version: str) -> None:
+    artifacts = ROOT / "artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    stage_dir = artifacts / "probe-stage-linux"
+    archive = artifacts / f"ThinkFan-Probe-{version}-linux-x64.tar.gz"
+
+    if stage_dir.exists():
+        shutil.rmtree(stage_dir)
+    stage_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        subprocess.run([
+            str(dotnet), "publish", "src/ThinkFan.Probe/ThinkFan.Probe.csproj",
+            "-c", "Release", "-r", "linux-x64", "--self-contained", "true",
+            "-p:PublishSingleFile=true",
+            "-p:IncludeNativeLibrariesForSelfExtract=true",
+            "-p:DebugType=none",
+            "-o", str(stage_dir), "--nologo",
+        ], cwd=ROOT, env=env, check=True)
+
+        probe_bin = stage_dir / "ThinkFan.Probe"
+        assert probe_bin.is_file(), f"Missing {probe_bin}"
+        check_elf_x64(probe_bin)
+
+        run_sh = (ROOT / "release" / "probe" / "run-probe.sh").read_bytes().replace(b"\r\n", b"\n")
+        readme = (ROOT / "release" / "probe" / "README.txt").read_bytes().replace(b"\r\n", b"\n")
+
+        candidate = stage_dir / archive.name
+        with tarfile.open(candidate, "w:gz") as tf:
+            def add_bytes(name: str, data: bytes, mode: int) -> None:
+                info = tarfile.TarInfo(name=name)
+                info.size = len(data)
+                info.mode = mode
+                info.mtime = 1767225600
+                tf.addfile(info, io.BytesIO(data))
+
+            add_bytes("run-probe.sh", run_sh, 0o755)
+            add_bytes("README.txt", readme, 0o644)
+            add_bytes("bin/ThinkFan.Probe", probe_bin.read_bytes(), 0o755)
+
+        candidate.replace(archive)
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        print(f"{archive}: 3 entries, {archive.stat().st_size} bytes, SHA256 {digest}")
+    finally:
+        shutil.rmtree(stage_dir, ignore_errors=True)
+
+
+def main() -> None:
+    default_rid = "win-x64" if platform.system() == "Windows" else "linux-x64"
+    p = argparse.ArgumentParser()
+    p.add_argument("--dotnet", type=Path, default=None)
+    p.add_argument("--version", default="0.5.0")
+    p.add_argument("--rid", choices=("win-x64", "linux-x64", "all"), default=default_rid)
+    args = p.parse_args()
+
+    dotnet = args.dotnet or Path(shutil.which("dotnet") or "dotnet")
+    dotnet = dotnet.resolve(strict=True)
+    env = dict(os.environ, DOTNET_ROOT=str(dotnet.parent))
+
+    if args.rid in ("win-x64", "all"):
+        build_win(dotnet, env, args.version)
+    if args.rid in ("linux-x64", "all"):
+        build_linux(dotnet, env, args.version)
 
 
 if __name__ == "__main__":

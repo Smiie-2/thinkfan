@@ -20,6 +20,7 @@ public sealed class InstallConfiguratorTests : IDisposable
     [Fact]
     public void Stages_pawnio_dll_verifies_module_hash_and_writes_config()
     {
+        if (!OperatingSystem.IsWindows()) return;
         var installDir = Path.Combine(_tempRoot, "ThinkFan");
         var pawnIoDir = Path.Combine(_tempRoot, "PawnIO");
         Directory.CreateDirectory(installDir);
@@ -49,6 +50,7 @@ public sealed class InstallConfiguratorTests : IDisposable
     [Fact]
     public void Rejects_mismatched_module_hash_and_invalid_mode()
     {
+        if (!OperatingSystem.IsWindows()) return;
         var installDir = Path.Combine(_tempRoot, "ThinkFan");
         var pawnIoDir = Path.Combine(_tempRoot, "PawnIO");
         Directory.CreateDirectory(installDir);
@@ -65,6 +67,7 @@ public sealed class InstallConfiguratorTests : IDisposable
     [Fact]
     public void Protected_sddl_matches_security_requirements()
     {
+        if (!OperatingSystem.IsWindows()) return;
         var security = new DirectorySecurity();
         security.SetSecurityDescriptorSddlForm(InstallConfigurator.ProtectedDirectorySddl);
         Assert.True(security.AreAccessRulesProtected);

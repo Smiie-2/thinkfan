@@ -1,0 +1,117 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ThinkFan.App.Views.AutomationView">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="26,10,30,26">
+        <StackPanel MaxWidth="1040" HorizontalAlignment="Stretch" Spacing="14">
+
+            <StackPanel Spacing="1" Margin="0,4,0,2">
+                <TextBlock Text="Automation" Classes="TfPageTitle" />
+                <TextBlock Text="Switch profiles automatically when conditions change."
+                           Classes="TfPageSubtitle" />
+            </StackPanel>
+
+            <Border Classes="TfPillSurface" Padding="14,10">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <PathIcon Data="{StaticResource TfIconWarning}" Width="13" Height="13"
+                              Foreground="{DynamicResource TfWarmBrush}" />
+                    <TextBlock Text="Automation is not implemented in this build. The ThinkFan service has no rules engine, so nothing on this page is saved or enforced — the controls are disabled."
+                               FontSize="11.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <!-- AC / battery -->
+            <Border Classes="TfCard">
+                <StackPanel Spacing="12">
+                    <Grid>
+                        <TextBlock Text="Power source" Classes="TfCardTitle" />
+                        <TextBlock Text="NOT IMPLEMENTED" HorizontalAlignment="Right"
+                                   FontSize="10.5" FontFamily="Consolas, monospace"
+                                   Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="210" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <TextBlock Text="On battery" FontSize="12.5" />
+                            <TextBlock Text="Use a quieter profile when unplugged."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="0"
+                                  IsEnabled="False">
+                            <ComboBoxItem Content="Silent" />
+                            <ComboBoxItem Content="Balanced" />
+                            <ComboBoxItem Content="Performance" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource TfDividerBrush}" />
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="210" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <TextBlock Text="Plugged in" FontSize="12.5" />
+                            <TextBlock Text="Profile to use when on AC power."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TfTextTertiaryBrush}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="1"
+                                  IsEnabled="False">
+                            <ComboBoxItem Content="Silent" />
+                            <ComboBoxItem Content="Balanced" />
+                            <ComboBoxItem Content="Performance" />
+                        </ComboBox>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Per-process -->
+            <Border Classes="TfCard">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Per-process rules" Classes="TfCardTitle" />
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="210" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="While these processes are running, use:"
+                                   FontSize="12.5" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="2"
+                                  IsEnabled="False">
+                            <ComboBoxItem Content="Silent" />
+                            <ComboBoxItem Content="Balanced" />
+                            <ComboBoxItem Content="Performance" />
+                        </ComboBox>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border Background="{DynamicResource TfCardBackgroundBrush}" CornerRadius="4"
+                                Padding="8,3,8,4">
+                            <TextBlock Text="dotnet" FontSize="11" FontFamily="Consolas, monospace"
+                                       Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                        </Border>
+                        <Border Background="{DynamicResource TfCardBackgroundBrush}" CornerRadius="4"
+                                Padding="8,3,8,4">
+                            <TextBlock Text="cmake / ninja" FontSize="11" FontFamily="Consolas, monospace"
+                                       Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                        </Border>
+                        <Border Background="{DynamicResource TfCardBackgroundBrush}" CornerRadius="4"
+                                Padding="8,3,8,4">
+                            <TextBlock Text="HandBrakeCLI" FontSize="11" FontFamily="Consolas, monospace"
+                                       Foreground="{DynamicResource TfTextSecondaryBrush}" />
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,152 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sty="using:FluentAvalonia.Styling"
+             x:Class="ThinkFan.App.App">
+    <Application.Styles>
+        <sty:FluentAvaloniaTheme PreferSystemTheme="True" />
+
+        <!-- ========== Cards ========== -->
+        <Style Selector="Border.TfCard">
+            <Setter Property="Background" Value="{DynamicResource TfCardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TfCardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="18" />
+        </Style>
+
+        <Style Selector="Border.TfCardStrong">
+            <Setter Property="Background" Value="{DynamicResource TfCardBackgroundStrongBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TfCardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="18" />
+        </Style>
+
+        <Style Selector="Border.TfPillSurface">
+            <Setter Property="Background" Value="{DynamicResource TfPillFailsafeBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TfCardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+
+        <!-- ========== Type scale ========== -->
+        <Style Selector="TextBlock.TfPageTitle">
+            <Setter Property="FontSize" Value="30" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.TfPageSubtitle">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextSecondaryBrush}" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+
+        <Style Selector="TextBlock.TfCardCaption">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="0.6" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextTertiaryBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.TfCardTitle">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.TfMetricValue">
+            <Setter Property="FontSize" Value="44" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.TfMetricUnit">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextSecondaryBrush}" />
+            <Setter Property="Margin" Value="4,0,0,7" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+
+        <Style Selector="TextBlock.TfLabel">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextSecondaryBrush}" />
+        </Style>
+
+        <!-- ========== Segmented control ========== -->
+        <Style Selector="Button.SegButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="15,5,15,6" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TfTextSecondaryBrush}" />
+        </Style>
+    </Application.Styles>
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="TfCardBackgroundBrush" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="TfCardBackgroundStrongBrush" Color="#1CFFFFFF" />
+                    <SolidColorBrush x:Key="TfCardStrokeBrush" Color="#18FFFFFF" />
+                    <SolidColorBrush x:Key="TfDividerBrush" Color="#14FFFFFF" />
+
+                    <SolidColorBrush x:Key="TfTextPrimaryBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="TfTextSecondaryBrush" Color="#B4FFFFFF" />
+                    <SolidColorBrush x:Key="TfTextTertiaryBrush" Color="#7AFFFFFF" />
+
+                    <SolidColorBrush x:Key="TfAccentBrush" Color="#5CA9FF" />
+                    <SolidColorBrush x:Key="TfAccentSoftBrush" Color="#335CA9FF" />
+                    <SolidColorBrush x:Key="TfWarmBrush" Color="#FFB85C" />
+                    <SolidColorBrush x:Key="TfHotBrush" Color="#FF6B5C" />
+                    <SolidColorBrush x:Key="TfCoolBrush" Color="#4FD6A8" />
+                    <SolidColorBrush x:Key="TfGridBrush" Color="#12FFFFFF" />
+
+                    <SolidColorBrush x:Key="TfPillBiosBrush" Color="#2E8AE6" />
+                    <SolidColorBrush x:Key="TfPillBiosBgBrush" Color="#332E8AE6" />
+                    <SolidColorBrush x:Key="TfPillAppBgBrush" Color="#334FD6A8" />
+                    <SolidColorBrush x:Key="TfPillFailsafeBgBrush" Color="#33FF6B5C" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="TfCardBackgroundBrush" Color="#B3FFFFFF" />
+                    <SolidColorBrush x:Key="TfCardBackgroundStrongBrush" Color="#D9FFFFFF" />
+                    <SolidColorBrush x:Key="TfCardStrokeBrush" Color="#14000000" />
+                    <SolidColorBrush x:Key="TfDividerBrush" Color="#12000000" />
+
+                    <SolidColorBrush x:Key="TfTextPrimaryBrush" Color="#E4000000" />
+                    <SolidColorBrush x:Key="TfTextSecondaryBrush" Color="#9E000000" />
+                    <SolidColorBrush x:Key="TfTextTertiaryBrush" Color="#72000000" />
+
+                    <SolidColorBrush x:Key="TfAccentBrush" Color="#0067C0" />
+                    <SolidColorBrush x:Key="TfAccentSoftBrush" Color="#330067C0" />
+                    <SolidColorBrush x:Key="TfWarmBrush" Color="#C46A00" />
+                    <SolidColorBrush x:Key="TfHotBrush" Color="#C42B1C" />
+                    <SolidColorBrush x:Key="TfCoolBrush" Color="#0F7B5F" />
+                    <SolidColorBrush x:Key="TfGridBrush" Color="#0F000000" />
+
+                    <SolidColorBrush x:Key="TfPillBiosBrush" Color="#0F6CBD" />
+                    <SolidColorBrush x:Key="TfPillBiosBgBrush" Color="#1F0F6CBD" />
+                    <SolidColorBrush x:Key="TfPillAppBgBrush" Color="#1F0F7B5F" />
+                    <SolidColorBrush x:Key="TfPillFailsafeBgBrush" Color="#1FC42B1C" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Cross-platform vector icons (Fluent-style paths) -->
+            <StreamGeometry x:Key="TfIconHome">M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconChart">M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconProfiles">M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconBolt">M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.96 17.55 11 21 11 21z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconLog">M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconSettings">M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconFan">M12 11a1 1 0 100 2 1 1 0 000-2zm0-9C9.5 2 8 3.8 8 6c0 1.4.7 2.7 1.8 3.4-.9.5-1.6 1.3-1.9 2.3-1.3-1-3-1.3-4.6-.5C1.3 12.2.8 14.7 2 16.5c1 1.6 3.1 2.1 4.7 1.1 1.1-.7 1.9-1.8 2.1-3 .5.3 1.1.5 1.7.6-.8 1.4-.9 3.2 0 4.6 1.2 1.9 3.7 2.4 5.5 1.2 1.6-1 2.1-3.1 1.1-4.7-.7-1.1-1.8-1.9-3-2.1.3-.5.5-1.1.6-1.7 1.4.8 3.2.9 4.6 0 1.9-1.2 2.4-3.7 1.2-5.5-1-1.6-3.1-2.1-4.7-1.1-1.1.7-1.9 1.8-2.1 3-.5-.3-1.1-.5-1.7-.6.8-1.4.9-3.2 0-4.6-.8-1.1-2-1.7-3-1.7z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconWarning">M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z</StreamGeometry>
+            <StreamGeometry x:Key="TfIconTemp">M15 13V5c0-1.66-1.34-3-3-3S9 3.34 9 5v8c-1.21.91-2 2.37-2 4 0 2.76 2.24 5 5 5s5-2.24 5-5c0-1.63-.79-3.09-2-4zm-4-8c0-.55.45-1 1-1s1 .45 1 1h-1v1h1v2h-1v1h1v2h-2V5z</StreamGeometry>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

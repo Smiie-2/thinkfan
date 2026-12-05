@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Runtime.Versioning;
 using ThinkFan.Ipc;
 
 namespace ThinkFan.Service;
@@ -6,14 +7,21 @@ namespace ThinkFan.Service;
 /// <summary>Serializes hardware work; deadlines apply independently of frames and client I/O.</summary>
 public sealed class PipeWorker(FanSession session, ServiceOptions options, Action<string>? report = null)
 {
+    [SupportedOSPlatform("windows")]
     public async Task RunAsync(NamedPipeServerStream pipe, CancellationToken stop)
+    {
+        await using var server = new WindowsPipeIpcServer(pipe, ownsPipe: false);
+        await RunAsync(server, stop).ConfigureAwait(false);
+    }
+
+    public async Task RunAsync(ILocalIpcServer server, CancellationToken stop)
     {
         var nextPoll = 0L;
         try
         {
             while (!stop.IsCancellationRequested)
             {
-                await AwaitWithWatchdog(pipe.WaitForConnectionAsync(stop).AsResult(), stop);
+                var stream = await AwaitWithWatchdog(server.AcceptClientAsync(stop), stop);
                 session.Connect();
                 try
                 {
@@ -21,12 +29,12 @@ public sealed class PipeWorker(FanSession session, ServiceOptions options, Actio
                     {
                         using var read = CancellationTokenSource.CreateLinkedTokenSource(stop);
                         read.CancelAfter(options.FrameTimeout);
-                        var message = await AwaitWithWatchdog(IpcPipe.ReadMessageAsync(pipe, 16384, read.Token).AsTask(), stop);
+                        var message = await AwaitWithWatchdog(IpcPipe.ReadMessageAsync(stream, 16384, read.Token).AsTask(), stop);
                         if (message is null || stop.IsCancellationRequested) break;
                         var response = session.Handle(message);
                         using var write = CancellationTokenSource.CreateLinkedTokenSource(stop);
                         write.CancelAfter(options.ReplyTimeout);
-                        await AwaitWithWatchdog(IpcPipe.WriteMessageAsync(pipe, response, write.Token).AsTask().AsResult(), stop);
+                        await AwaitWithWatchdog(IpcPipe.WriteMessageAsync(stream, response, write.Token).AsTask().AsResult(), stop);
                     }
                 }
                 catch (Exception ex) when (ex is IOException or OperationCanceledException or IpcProtocolException)
@@ -36,9 +44,7 @@ public sealed class PipeWorker(FanSession session, ServiceOptions options, Actio
                 finally
                 {
                     session.Disconnect();
-                    // Keep the first-instance pipe handle alive, even between clients.
-                    try { pipe.Disconnect(); }
-                    catch (InvalidOperationException) { }
+                    server.DisconnectClient(stream);
                 }
             }
         }
