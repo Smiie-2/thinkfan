@@ -29,7 +29,7 @@ public partial class SettingsView : UserControl, IThinkFanView
         FailsafeThresholdText.Text = FanSafety.ThresholdLabel;
         FailsafeCaptionText.Text = FanSafety.FullDescription;
         VersionText.Text =
-            $"ThinkFan 0.5.0 · live service build · single fan · " +
+            $"ThinkFan 0.5.1 · live service build · single fan · " +
             $"safety hand-back {FanSafety.ThresholdC:0} °C (not adjustable)";
 
         _shell.Backend.ConnectionChanged += OnBackendUpdated;

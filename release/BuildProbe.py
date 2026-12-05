@@ -263,7 +263,7 @@ def main() -> None:
     default_rid = "win-x64" if platform.system() == "Windows" else "linux-x64"
     p = argparse.ArgumentParser()
     p.add_argument("--dotnet", type=Path, default=None)
-    p.add_argument("--version", default="0.5.0")
+    p.add_argument("--version", default="0.5.1")
     p.add_argument("--rid", choices=("win-x64", "linux-x64", "all"), default=default_rid)
     args = p.parse_args()
 

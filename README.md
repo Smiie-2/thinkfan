@@ -14,10 +14,10 @@ The service checks the machine model and BIOS version at startup (via WMI on Win
 
 ## Adding support for your ThinkPad
 
-If you have another Windows x64 or Linux x64 ThinkPad and want it added, grab the probe package (`ThinkFan-Probe-0.5.0-win-x64.zip` or `ThinkFan-Probe-0.5.0-linux-x64.tar.gz`) from Releases (or build it yourself below):
+If you have another Windows x64 or Linux x64 ThinkPad and want it added, grab the probe package (`ThinkFan-Probe-0.5.1-win-x64.zip` or `ThinkFan-Probe-0.5.1-linux-x64.tar.gz`) from Releases (or build it yourself below):
 
 - **Windows:** Extract the ZIP, close other fan utilities, and double-click `Run-Probe.cmd`.
-- **Linux:** Extract the tarball (`tar -xzf ThinkFan-Probe-0.5.0-linux-x64.tar.gz`), stop other fan daemons (`thinkfan`, `zcfan`, `nbfc_service`), and run `sudo ./run-probe.sh`.
+- **Linux:** Extract the tarball (`tar -xzf ThinkFan-Probe-0.5.1-linux-x64.tar.gz`), stop other fan daemons (`thinkfan`, `zcfan`, `nbfc_service`), and run `sudo ./run-probe.sh`.
 
 Both probes run a read-only pass first, optionally run a `YES`-confirmed guarded write test (levels `2` and `5`, verifying BIOS `0x80` / `auto` hand-back), and strip PII (serial numbers, UUIDs, hostnames, usernames, MAC addresses) from the generated `.md` / `.zip` reports.
 
@@ -37,15 +37,15 @@ Not implemented yet:
 ## Install (E14 Gen 6)
 
 ### Windows
-Download and run `ThinkFan-E14Gen6-0.5.0-Setup.exe` from Releases (bundles `.NET 10`, signed `LpcACPIEC.bin`, and `PawnIO_setup.exe`). Open **ThinkFan** from the Start Menu without elevation.
+Download and run `ThinkFan-E14Gen6-0.5.1-Setup.exe` from Releases (bundles `.NET 10`, signed `LpcACPIEC.bin`, and `PawnIO_setup.exe`). Open **ThinkFan** from the Start Menu without elevation.
 
 ### Linux
-Download either `thinkfan_0.5.0_amd64.deb` (Debian/Ubuntu) or `ThinkFan-E14Gen6-0.5.0-linux-x64.tar.gz` (any distro with `systemd`):
+Download either `thinkfan_0.5.1_amd64.deb` (Debian/Ubuntu) or `ThinkFan-E14Gen6-0.5.1-linux-x64.tar.gz` (any distro with `systemd`):
 
 ```bash
 # Tarball install
-tar -xzf ThinkFan-E14Gen6-0.5.0-linux-x64.tar.gz
-cd ThinkFan-E14Gen6-0.5.0-linux-x64
+tar -xzf ThinkFan-E14Gen6-0.5.1-linux-x64.tar.gz
+cd ThinkFan-E14Gen6-0.5.1-linux-x64
 sudo ./install.sh
 ```
 
@@ -64,7 +64,7 @@ Hardware access is split from the UI on both platforms:
 Safety behavior:
 
 - The service starts in BIOS mode (`0x80` / `auto`) and keeps a 5-second heartbeat lease with the UI.
-- Closing the app, losing the connection/heartbeat, stopping the service, or hitting `100 °C` hands control back to BIOS (`0x80` / `auto`). On Linux, `thinkpad_acpi`'s kernel watchdog also restores `auto` within 15 seconds even on `SIGKILL`.
+- Closing the app, losing the connection/heartbeat, stopping the service, or hitting `105 °C` hands control back to BIOS (`0x80` / `auto`). On Linux, `thinkpad_acpi`'s kernel watchdog also restores `auto` within 15 seconds even on `SIGKILL`.
 
 ## Building from source
 
@@ -80,12 +80,12 @@ Release packaging:
 
 ```powershell
 # Windows
-python release/BuildInstaller.py --dotnet "$env:USERPROFILE\.dotnet\dotnet.exe" --version 0.5.0
-python release/BuildProbe.py --rid win-x64 --dotnet "$env:USERPROFILE\.dotnet\dotnet.exe" --version 0.5.0
+python release/BuildInstaller.py --dotnet "$env:USERPROFILE\.dotnet\dotnet.exe" --version 0.5.1
+python release/BuildProbe.py --rid win-x64 --dotnet "$env:USERPROFILE\.dotnet\dotnet.exe" --version 0.5.1
 ```
 
 ```bash
 # Linux
-python3 release/BuildLinux.py --version 0.5.0
-python3 release/BuildProbe.py --rid linux-x64 --version 0.5.0
+python3 release/BuildLinux.py --version 0.5.1
+python3 release/BuildProbe.py --rid linux-x64 --version 0.5.1
 ```

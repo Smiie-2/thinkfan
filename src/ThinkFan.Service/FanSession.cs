@@ -10,7 +10,7 @@ namespace ThinkFan.Service;
 public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<string?> detectConflict,
     Action<string>? report = null, Func<TimeSpan>? clock = null)
 {
-    public const int CriticalC = 100;
+    public const int CriticalC = 105;
     private static readonly TimeSpan MaxSampleAge = TimeSpan.FromSeconds(2);
     private FanMode _mode = FanMode.Bios;
     private string _profile = "balanced";
@@ -21,6 +21,7 @@ public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<st
     private EcSnapshot? _sample;
     private int? _control, _asserted, _attempted;
     private int _restoreAttempts;
+    private int _consecutiveReadFailures;
     private string? _fault, _blocking;
     private TimeSpan? _rpmLowSince;
     private readonly Dictionary<string, int> _thresholds = new(BoostThresholdPolicy.Defaults);
@@ -36,6 +37,7 @@ public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<st
         _connected = true;
         _hello = false;
         _heartbeat = null;
+        _consecutiveReadFailures = 0;
         _profile = "balanced";
         _manualLevel = 5;
     }
@@ -140,7 +142,7 @@ public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<st
     public void Maintain()
     {
         CheckExpiry();
-        RefreshAndControl();
+        RefreshAndControl(allowTransientReadRetry: true);
     }
 
     public void Disconnect()
@@ -152,7 +154,7 @@ public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<st
 
     public void Shutdown() => Release("Service stopping", attempt: true, quietIfIdle: true);
 
-    private bool RefreshAndControl()
+    private bool RefreshAndControl(bool allowTransientReadRetry = false)
     {
         try
         {
@@ -167,6 +169,7 @@ public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<st
                 if (snapshot.CpuTemperature is not (>= 10 and <= 110) || snapshot.MaxTemperature is > 110 ||
                     snapshot.FanRpm < 0 || Now - sampleStarted >= MaxSampleAge)
                     throw new InvalidDataException("Thermal/RPM sample is invalid or too old.");
+                _consecutiveReadFailures = 0;
                 _sample = snapshot;
                 _sampledAt = sampleStarted;
                 _blocking = conflict ?? (_control == 0x80 || _control == _asserted ? null :
@@ -227,6 +230,18 @@ public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<st
         }
         catch (Exception ex)
         {
+            if (allowTransientReadRetry &&
+                ex is EcTimeoutException or EcBusyException &&
+                _attempted is null &&
+                _mode != FanMode.Bios &&
+                Valid &&
+                ++_consecutiveReadFailures < options.MaxConsecutiveReadFailures)
+            {
+                report?.Invoke($"Transient EC read failure ({_consecutiveReadFailures}/{options.MaxConsecutiveReadFailures}): {ex.Message}");
+                return true;
+            }
+
+            _consecutiveReadFailures = 0;
             _sample = null;
             _control = null;
             _blocking = $"EC telemetry/control failed: {ex.Message}";
@@ -249,6 +264,7 @@ public sealed class FanSession(IFanHardware fan, ServiceOptions options, Func<st
         var active = _mode != FanMode.Bios || Pending;
         _mode = FanMode.Bios;
         _rpmLowSince = null;
+        _consecutiveReadFailures = 0;
         if (active || !quietIfIdle)
         {
             if (_fault != why) report?.Invoke(why);

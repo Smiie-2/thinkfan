@@ -106,10 +106,10 @@ public sealed partial class DashboardViewModel : ObservableObject
     /// <summary>Failsafe threshold as enforced by the service; not editable.</summary>
     public double FailsafeThresholdC => FanSafety.ThresholdC;
 
-    /// <summary>Threshold text for the failsafe card, e.g. "Firmware at 100 °C".</summary>
+    /// <summary>Threshold text for the failsafe card, e.g. "Firmware at 105 °C".</summary>
     public string FailsafeShortLabel => FanSafety.Description;
 
-    /// <summary>Threshold chip in Settings, e.g. "100 °C".</summary>
+    /// <summary>Threshold chip in Settings, e.g. "105 °C".</summary>
     public string FailsafeThresholdLabel => FanSafety.ThresholdLabel;
 
     /// <summary>Selected manual level; only 2 or 5 exist.</summary>

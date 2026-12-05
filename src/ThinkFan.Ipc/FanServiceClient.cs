@@ -10,7 +10,7 @@ public sealed class FanServiceClient : IDisposable
     private readonly Func<ILocalIpcClient> _newClient;
     private ILocalIpcClient? _client;
     private Stream? _stream;
-    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     public bool Connected => _stream is not null;
 
     public FanServiceClient() : this(LocalIpcDefaults.CreateDefaultClient) { }

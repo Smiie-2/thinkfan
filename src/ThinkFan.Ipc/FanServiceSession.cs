@@ -90,6 +90,13 @@ public sealed class FanServiceSession : IDisposable
                 Publish(await _client.StatusAsync(cancel).ConfigureAwait(false));
             return null;
         }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            const string timeoutMessage = "The ThinkFan service timed out. Reconnecting…";
+            _lastError = timeoutMessage;
+            SetState(ServiceConnectionState.Disconnected);
+            return new ErrorMessage("timeout", timeoutMessage);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _lastError = ex.Message;
@@ -101,7 +108,7 @@ public sealed class FanServiceSession : IDisposable
 
     private async Task RunAsync(CancellationToken stop)
     {
-        var backoff = TimeSpan.FromSeconds(1);
+        var backoff = TimeSpan.FromMilliseconds(250);
         while (!stop.IsCancellationRequested)
         {
             try
@@ -121,7 +128,7 @@ public sealed class FanServiceSession : IDisposable
                 finally { _gate.Release(); }
 
                 _lastError = null;
-                backoff = TimeSpan.FromSeconds(1);
+                backoff = TimeSpan.FromMilliseconds(250);
                 SetState(ServiceConnectionState.Connected);
 
                 // One background tick per poll interval: heartbeat, then a status read. Both run on
@@ -168,7 +175,7 @@ public sealed class FanServiceSession : IDisposable
 
             try { await Task.Delay(backoff, stop).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
-            backoff = TimeSpan.FromSeconds(Math.Min(10, backoff.TotalSeconds * 2));
+            backoff = TimeSpan.FromMilliseconds(Math.Min(5000, backoff.TotalMilliseconds * 2));
         }
 
         SetState(ServiceConnectionState.Disconnected);

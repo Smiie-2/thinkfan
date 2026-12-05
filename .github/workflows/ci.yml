@@ -57,11 +57,11 @@ jobs:
       - name: Build Linux packages (.tar.gz + .deb + Probe)
         if: runner.os == 'Linux'
         run: |
-          python3 release/BuildLinux.py --version 0.5.0 --skip-appimage
-          python3 release/BuildProbe.py --rid linux-x64 --version 0.5.0
-          dpkg-deb --info artifacts/thinkfan_0.5.0_amd64.deb
+          python3 release/BuildLinux.py --version 0.5.1 --skip-appimage
+          python3 release/BuildProbe.py --rid linux-x64 --version 0.5.1
+          dpkg-deb --info artifacts/thinkfan_0.5.1_amd64.deb
 
       - name: Build Windows Probe ZIP
         if: runner.os == 'Windows'
         run: |
-          python release/BuildProbe.py --rid win-x64 --dotnet (Get-Command dotnet).Source --version 0.5.0
+          python release/BuildProbe.py --rid win-x64 --dotnet (Get-Command dotnet).Source --version 0.5.1

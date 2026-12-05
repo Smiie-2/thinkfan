@@ -197,7 +197,7 @@ def build_appimage(app_out: Path, stage_dir: Path, artifacts: Path, version: str
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--dotnet", type=Path, default=None)
-    p.add_argument("--version", default="0.5.0")
+    p.add_argument("--version", default="0.5.1")
     p.add_argument("--skip-deb", action="store_true")
     p.add_argument("--skip-appimage", action="store_true")
     p.add_argument("--keep-stage", action="store_true")

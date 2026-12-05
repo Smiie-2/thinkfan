@@ -71,14 +71,14 @@
                         <StackPanel Grid.Column="0" Spacing="1">
                             <TextBlock Text="Failsafe threshold" FontSize="12.5" />
                             <TextBlock x:Name="FailsafeCaptionText"
-                                       Text="Always enforced by the ThinkFan service: firmware hand-back at 100 °C."
+                                       Text="Always enforced by the ThinkFan service: firmware hand-back at 105 °C."
                                        FontSize="11" TextWrapping="Wrap" MaxWidth="520"
                                        Foreground="{DynamicResource TfTextTertiaryBrush}" />
                         </StackPanel>
                         <Border Grid.Column="1" VerticalAlignment="Center"
                                 Background="{DynamicResource TfCardBackgroundBrush}"
                                 CornerRadius="4" Padding="10,4,10,5">
-                            <TextBlock x:Name="FailsafeThresholdText" Text="100 °C"
+                            <TextBlock x:Name="FailsafeThresholdText" Text="105 °C"
                                        FontSize="12" FontFamily="Consolas, monospace"
                                        Foreground="{DynamicResource TfHotBrush}" />
                         </Border>
@@ -147,7 +147,7 @@
             </Border>
 
             <TextBlock x:Name="VersionText"
-                       Text="ThinkFan 0.5.0 · live service build · single fan"
+                       Text="ThinkFan 0.5.1 · live service build · single fan"
                        FontSize="11"
                        Foreground="{DynamicResource TfTextTertiaryBrush}" />
         </StackPanel>

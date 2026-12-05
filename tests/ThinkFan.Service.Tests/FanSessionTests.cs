@@ -98,6 +98,12 @@ public sealed class FanSessionTests
         Assert.Equal("thinkfan", rig.Session.Status().FanController);
         rig.Ecu.Write(EcRegisters.Temp0, 100);
         rig.Session.Maintain();
+        Assert.Equal("thinkfan", rig.Session.Status().FanController);
+        rig.Ecu.Write(EcRegisters.Temp0, 104);
+        rig.Session.Maintain();
+        Assert.Equal("thinkfan", rig.Session.Status().FanController);
+        rig.Ecu.Write(EcRegisters.Temp0, 105);
+        rig.Session.Maintain();
         Assert.Equal("bios", rig.Session.Status().FanController);
         Assert.Equal<byte>([2, 0x40, 0x80], rig.Transport.WriteLog.Select(w => w.Value));
     }
@@ -249,12 +255,74 @@ public sealed class FanSessionTests
     {
         using var rig = new Rig();
         Assert.IsType<AckMessage>(rig.Send(new SetLevelMessage(5)));
-        rig.Now += TimeSpan.FromSeconds(6);
+        rig.Now += TimeSpan.FromSeconds(11);
         Assert.IsType<AckMessage>(rig.Send(new HeartbeatMessage(0)));
         rig.Session.Maintain();
         Assert.Equal("bios", rig.Session.Status().FanController);
         Assert.Contains(rig.Events, e => e.Contains("Heartbeat expired"));
         Assert.Equal<byte>([5, 0x80], rig.Transport.WriteLog.Select(w => w.Value));
+    }
+
+    [Fact]
+    public void Transient_ec_timeouts_below_threshold_do_not_drop_control_and_consecutive_timeouts_hand_back_to_bios()
+    {
+        var ecu = new SimulatedEc(new SimulatedEcOptions { DttOverrideInterval = null });
+        using var inner = new FakeEcTransport(ecu);
+        using var transport = new TimeoutInjectingEcTransport(inner);
+        using var fan = ReleaseEcTransport.CreateFan(transport, true);
+        var now = TimeSpan.Zero;
+        var events = new List<string>();
+        var session = new FanSession(fan, new ServiceOptions(true), () => null, events.Add, () => now);
+        session.Connect();
+        Assert.IsType<StatusMessage>(session.Handle(new HelloMessage("test")));
+        Assert.IsType<AckMessage>(session.Handle(new HeartbeatMessage(0)));
+        Assert.IsType<AckMessage>(session.Handle(new SetLevelMessage(4)));
+
+        // Two consecutive timeouts (< MaxConsecutiveReadFailures = 3) keep manual/thinkfan control.
+        transport.FailNextReadsWithTimeout = 2;
+        session.Maintain();
+        Assert.Equal("manual", session.Status().Mode);
+        Assert.Equal("thinkfan", session.Status().FanController);
+        session.Maintain();
+        Assert.Equal("manual", session.Status().Mode);
+        Assert.Equal("thinkfan", session.Status().FanController);
+
+        // A successful read resets the consecutive-failure counter.
+        session.Maintain();
+        Assert.Equal("manual", session.Status().Mode);
+        Assert.Equal("thinkfan", session.Status().FanController);
+
+        // Three consecutive timeouts reach MaxConsecutiveReadFailures and hand back to BIOS.
+        transport.FailNextReadsWithTimeout = 3;
+        session.Maintain();
+        Assert.Equal("manual", session.Status().Mode);
+        session.Maintain();
+        Assert.Equal("manual", session.Status().Mode);
+        session.Maintain();
+        Assert.Equal("bios", session.Status().Mode);
+        Assert.Equal("bios", session.Status().FanController);
+        Assert.Equal(0x80, ecu.Read(EcRegisters.FanControl));
+    }
+
+    private sealed class TimeoutInjectingEcTransport(FakeEcTransport inner) : IExclusiveEcTransport
+    {
+        public int FailNextReadsWithTimeout { get; set; }
+        public string Name => inner.Name;
+        public bool IsOpen => inner.IsOpen;
+        public void Open() => inner.Open();
+        public T RunExclusive<T>(Func<T> operation) => operation();
+        public void WriteByte(byte register, byte value) => inner.WriteByte(register, value);
+        public byte ReadByte(byte register)
+        {
+            if (FailNextReadsWithTimeout > 0)
+            {
+                FailNextReadsWithTimeout--;
+                throw new EcTimeoutException("Injected EC timeout.", register, "read:command", TimeSpan.FromMilliseconds(250));
+            }
+
+            return inner.ReadByte(register);
+        }
+        public void Dispose() => inner.Dispose();
     }
 
     private sealed class Rig : IDisposable

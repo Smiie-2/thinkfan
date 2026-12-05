@@ -11,7 +11,7 @@
     <LangVersion>latest</LangVersion>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.5.0</Version>
+    <Version>0.5.1</Version>
     <Product>ThinkFan</Product>
     <Description>ThinkFan — cross-platform fan control dashboard for the ThinkPad E14 Gen 6 (Windows &amp; Linux)</Description>
   </PropertyGroup>

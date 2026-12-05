@@ -46,7 +46,7 @@ internal sealed class HardwareWorker(IHostApplicationLifetime lifetime, ILogger<
             using var transport = new AcpiEcTransport(ports, new EcTransportOptions
             {
                 Layouts = [EcPortLayout.Type2Classic], RequireOutputBufferFull = false,
-                FlagTimeout = TimeSpan.FromMilliseconds(45), MutexTimeout = TimeSpan.FromMilliseconds(150),
+                FlagTimeout = TimeSpan.FromMilliseconds(250), MutexTimeout = TimeSpan.FromMilliseconds(500),
                 PollInterval = TimeSpan.FromMilliseconds(1),
             }, new EcMutexGate([@"Global\Access_EC", @"Global\Access_Thinkpad_EC", "Access_Thinkpad_EC"]));
             transport.Open();
